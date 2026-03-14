@@ -70,5 +70,5 @@
     <Delete Files="@(SystemShims)" />
   </Target>
 
-  <!-- Deploy to local mods folder (workshop-ready) -->
+  <!-- Deploy to dev mods folder (crash-immune during development) -->
 </Project>
