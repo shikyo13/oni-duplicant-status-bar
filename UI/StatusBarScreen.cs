@@ -31,7 +31,6 @@ namespace DuplicantStatusBar.UI
         private bool isCollapsed;
         internal int lastDupeCount = -1;
         internal int lastComputedSize;
-        internal bool forceRefresh;
         private int lastConfiguredSize;
         internal float barWidthPx = -1f;   // -1 = auto (use PortraitSize, fit canvas width)
         internal float barHeightPx = -1f;  // -1 = auto (show all rows, no scroll)
@@ -1396,16 +1395,10 @@ namespace DuplicantStatusBar.UI
             if (configured != lastConfiguredSize)
             {
                 lastConfiguredSize = configured;
-                forceRefresh = true;
             }
 
             if (snaps.Count != lastDupeCount)
-            {
                 lastDupeCount = snaps.Count;
-                forceRefresh = true;
-            }
-            if (forceRefresh)
-                forceRefresh = false;
 
             UpdateGridLayout(snaps.Count);
             int size = lastComputedSize;
@@ -1418,31 +1411,33 @@ namespace DuplicantStatusBar.UI
                     DSBLog.Log("Screen", $"size={size} box={barWidthPx:F0}x{barHeightPx:F0}");
             }
 
-            // Add widgets if needed
+            // Add widgets if needed. Capture the count first: indices at or above it are the
+            // ones created this pass, and they fire WidgetCreated below once bound to a
+            // snapshot, so subscribers never see a blank widget.
+            int firstNewWidget = widgets.Count;
             while (widgets.Count < snaps.Count)
             {
                 var w = DupePortraitWidget.Create(contentRT, size);
                 widgets.Add(w);
             }
 
-            // Remove excess widgets
+            // Remove excess widgets. The departing dupe is already gone from snaps, so the
+            // event carries the widget's own last snapshot rather than a survivor's.
             while (widgets.Count > snaps.Count)
             {
                 int last = widgets.Count - 1;
                 var w = widgets[last];
-                if (last < snaps.Count)
-                    API.Internal.AlertRegistry.FireWidgetDestroyed(
-                        new API.Experimental.WidgetEvent(w, snaps[last]));
+                API.Internal.AlertRegistry.FireWidgetDestroyed(
+                    new API.Experimental.WidgetEvent(w, w.LastSnapshot));
                 Destroy(w.gameObject);
                 widgets.RemoveAt(last);
             }
 
             // Update each
-            int prevCount = lastDupeCount < 0 ? 0 : lastDupeCount;
             for (int i = 0; i < snaps.Count; i++)
             {
                 widgets[i].SetSnapshot(snaps[i], size);
-                if (i >= prevCount)
+                if (i >= firstNewWidget)
                     API.Internal.AlertRegistry.FireWidgetCreated(
                         new API.Experimental.WidgetEvent(widgets[i], snaps[i]));
             }
@@ -1478,7 +1473,6 @@ namespace DuplicantStatusBar.UI
             }
             barWidthPx = -1f;
             barHeightPx = -1f;
-            forceRefresh = true;
         }
 
         // ── Persistence ─────────────────────────────────────────

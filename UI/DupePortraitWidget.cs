@@ -48,6 +48,13 @@ namespace DuplicantStatusBar.UI
         private bool isBlinking;
 
         private DupeSnapshot currentSnapshot;
+
+        /// <summary>
+        /// The last snapshot bound to this widget. Used for the destroy event, where the
+        /// departing dupe is already absent from the tracker's snapshot list.
+        /// </summary>
+        internal DupeSnapshot LastSnapshot => currentSnapshot;
+
         private float pulseTimer;
         private bool isPulsing;
         private bool isOverjoyed;

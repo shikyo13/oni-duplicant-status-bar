@@ -117,7 +117,6 @@ namespace DuplicantStatusBar.UI
                 {
                     screen.barWidthPx = newW;
                     screen.barHeightPx = newH;
-                    screen.forceRefresh = true;
                 }
 
                 // Direct panel sizing (CSF is disabled during drag)

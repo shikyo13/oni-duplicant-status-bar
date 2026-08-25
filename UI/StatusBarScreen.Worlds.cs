@@ -42,7 +42,6 @@ namespace DuplicantStatusBar.UI
             }
 
             lastDupeCount = -1;
-            forceRefresh = true;
             ResetScrollForWorldChange();
             DSBLog.Log("Screen", $"World changed {previousWorldId}->{currentWorldId}; box={barWidthPx:F0}x{barHeightPx:F0}");
         }

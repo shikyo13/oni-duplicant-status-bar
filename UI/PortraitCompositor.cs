@@ -87,7 +87,10 @@ namespace DuplicantStatusBar.UI
             }
         }
 
-        private struct ScaledSymbolCacheKey
+        // IEquatable is required, not optional: without it Dictionary falls back to
+        // EqualityComparer<T>.Default -> ObjectEqualityComparer, which boxes the struct on
+        // every comparison. That is a heap allocation per cache lookup on the hot path.
+        private struct ScaledSymbolCacheKey : System.IEquatable<ScaledSymbolCacheKey>
         {
             public readonly long SourceKey;
             public readonly int Width;
@@ -100,13 +103,16 @@ namespace DuplicantStatusBar.UI
                 Height = height;
             }
 
-            public override bool Equals(object obj)
+            public bool Equals(ScaledSymbolCacheKey other)
             {
-                if (!(obj is ScaledSymbolCacheKey other))
-                    return false;
                 return SourceKey == other.SourceKey
                     && Width == other.Width
                     && Height == other.Height;
+            }
+
+            public override bool Equals(object obj)
+            {
+                return obj is ScaledSymbolCacheKey other && Equals(other);
             }
 
             public override int GetHashCode()
@@ -121,7 +127,7 @@ namespace DuplicantStatusBar.UI
             }
         }
 
-        private struct PortraitCacheKey
+        private struct PortraitCacheKey : System.IEquatable<PortraitCacheKey>
         {
             public readonly int InstanceId;
             public readonly string HatId;
@@ -136,14 +142,17 @@ namespace DuplicantStatusBar.UI
                 MouthFrame = mouthFrame;
             }
 
-            public override bool Equals(object obj)
+            public bool Equals(PortraitCacheKey other)
             {
-                if (!(obj is PortraitCacheKey other))
-                    return false;
                 return InstanceId == other.InstanceId
                     && EyeFrame == other.EyeFrame
                     && MouthFrame == other.MouthFrame
                     && string.Equals(HatId, other.HatId, System.StringComparison.Ordinal);
+            }
+
+            public override bool Equals(object obj)
+            {
+                return obj is PortraitCacheKey other && Equals(other);
             }
 
             public override int GetHashCode()
