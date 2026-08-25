@@ -1342,7 +1342,7 @@ namespace DuplicantStatusBar.UI
             return legacyMethod?.MakeGenericMethod(typeof(T)).Invoke(null, null) as T;
         }
 
-        private static T[] FindSceneObjects<T>() where T : UnityEngine.Object
+        internal static T[] FindSceneObjects<T>() where T : UnityEngine.Object
         {
             var inactiveType = Type.GetType("UnityEngine.FindObjectsInactive, UnityEngine.CoreModule");
             var sortModeType = Type.GetType("UnityEngine.FindObjectsSortMode, UnityEngine.CoreModule");

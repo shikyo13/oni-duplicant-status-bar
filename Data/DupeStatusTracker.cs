@@ -59,7 +59,12 @@ namespace DuplicantStatusBar.Data
         public StressTier Tier;
         public AlertType HighestAlert;
         public uint AlertMask;
+        /// <summary>Localized chore name for display. Do not use for logic - it changes with locale.</summary>
         public string ChoreDescription;
+
+        /// <summary>Stable chore identity for logic. Null when the dupe has no chore at all.</summary>
+        public ChoreType ChoreTypeRef;
+
         public string EquippedSuitName;
         public string EquippedOutfitName;
         public string EquippedShoesName;
@@ -142,13 +147,28 @@ namespace DuplicantStatusBar.Data
         private static readonly Dictionary<int, float> idleTimers = new Dictionary<int, float>();
         private static float stuckCheckTimer;
         private static float lastUpdateTime = -1f;
-        private static int cachedPodCell = -1;
-        private static float podCacheTimer;
         private static readonly HashSet<int> liveIds = new HashSet<int>();
         private const float STUCK_CHECK_INTERVAL = 2f;
         private const float STUCK_THRESHOLD = 10f;
         private const float IDLE_THRESHOLD = 30f;
-        private const float POD_CACHE_INTERVAL = 30f;
+        private const float WARP_CACHE_INTERVAL = 30f;
+
+        // Chore identities used by idle/stuck logic. ChoreType.Name is a localized LocString
+        // ("Idle" in English, "Ожидание" in Russian), so logic must compare ChoreType
+        // references, never the display name.
+        private static ChoreType idleChoreType;
+        private static ChoreType recoverBreathChoreType;
+        private static ChoreType peeChoreType;
+        private static AssignableSlot bedSlot;
+        private static bool choreTypesSearched;
+
+        // Reachability targets, rebuilt in place each stuck check so there is no
+        // steady-state allocation.
+        private static readonly List<int> reachTargetCells = new List<int>(48);
+        private static readonly List<int> warpReceiverCells = new List<int>(8);
+        private static readonly List<MinionIdentity> worldDupes = new List<MinionIdentity>(35);
+        private static float warpCacheTimer;
+        private static int lastWorldId = int.MinValue;
         private static bool legacySuffocationStateSearched;
         private static object legacySuffocationState;
         private static bool legacySuffocationMethodSearched;
@@ -258,9 +278,35 @@ namespace DuplicantStatusBar.Data
 
             EnsureAmounts();
 
+            EnsureChoreTypes();
+
             int worldId = ClusterManager.Instance.activeWorldId;
-            var dupes = Components.LiveMinionIdentities.GetWorldItems(worldId);
-            if (dupes == null) return;
+
+            // Cell indices are cluster-global (Grid.WorldIdx maps cell -> world), so every
+            // cached cell belongs to the world it was collected on. Drop all of it when the
+            // player switches asteroids, or dupes on the new world get measured against
+            // targets on the old one and all read as unreachable.
+            if (worldId != lastWorldId)
+            {
+                lastWorldId = worldId;
+                stuckTimers.Clear();
+                reachTargetCells.Clear();
+                warpReceiverCells.Clear();
+                warpCacheTimer = WARP_CACHE_INTERVAL;
+            }
+
+            // Cmps<T>.GetWorldItems allocates a new List<T> per call once the cluster has more
+            // than one world, and this runs 4x/second. Filter Items in place instead.
+            worldDupes.Clear();
+            var allDupes = Components.LiveMinionIdentities.Items;
+            for (int i = 0; i < allDupes.Count; i++)
+            {
+                var candidate = allDupes[i];
+                if (candidate == null || candidate.gameObject == null) continue;
+                if (candidate.GetMyWorldId() != worldId) continue;
+                worldDupes.Add(candidate);
+            }
+            var dupes = worldDupes;
 
             var options = StatusBarOptions.Instance;
             float now = Time.unscaledTime;
@@ -276,13 +322,16 @@ namespace DuplicantStatusBar.Data
                 stuckCheckTimer -= STUCK_CHECK_INTERVAL;
                 doStuckCheck = true;
 
-                // Refresh pod cell cache periodically
-                podCacheTimer += STUCK_CHECK_INTERVAL;
-                if (podCacheTimer >= POD_CACHE_INTERVAL || cachedPodCell == -1)
+                // Warp Receivers have no Components registry, so finding them means a scene
+                // scan. Keep that on the slow cadence and rebuild the cheap targets per check.
+                warpCacheTimer += STUCK_CHECK_INTERVAL;
+                if (warpCacheTimer >= WARP_CACHE_INTERVAL)
                 {
-                    podCacheTimer = 0f;
-                    cachedPodCell = FindPodCell(worldId);
+                    warpCacheTimer = 0f;
+                    RefreshWarpReceiverCells(worldId);
                 }
+
+                CollectReachTargets(worldId, dupes);
             }
 
             liveIds.Clear();
@@ -346,12 +395,16 @@ namespace DuplicantStatusBar.Data
                 if (cache.Resume != null)
                     snap.AvailableSkillPoints = cache.Resume.AvailableSkillpoints;
 
-                // Current chore
+                // Current chore. Keep the localized name for display and the ChoreType
+                // reference for logic - see ChoreTypeRef.
                 if (cache.ChoreDriver != null)
                 {
                     var chore = cache.ChoreDriver.GetCurrentChore();
                     if (chore?.choreType != null)
+                    {
+                        snap.ChoreTypeRef = chore.choreType;
                         snap.ChoreDescription = chore.choreType.Name;
+                    }
                 }
 
                 PopulateEquipment(ref snap, cache);
@@ -430,8 +483,9 @@ namespace DuplicantStatusBar.Data
                         $" alerts=[bat={snap.IsLowBattery} oil={snap.IsLowGearOil} grind={snap.IsGrindingGears}]");
                 }
 
-                // Idle detection: accumulate time when chore is "Idle"
-                if (snap.ChoreDescription == "Idle")
+                // Idle detection: accumulate time when the dupe has no chore, or the idle one.
+                bool isIdleChore = IsIdleChore(snap.ChoreTypeRef);
+                if (isIdleChore)
                 {
                     idleTimers.TryGetValue(id, out float elapsed);
                     idleTimers[id] = elapsed + dt;
@@ -443,16 +497,29 @@ namespace DuplicantStatusBar.Data
                 idleTimers.TryGetValue(id, out float idleElapsed);
                 snap.IsIdle = idleElapsed >= IDLE_THRESHOLD;
 
-                // Stuck detection: check every STUCK_CHECK_INTERVAL
-                if (doStuckCheck && cachedPodCell >= 0)
+                // Stuck detection: a dupe counts as stuck when it is idle, recovering breath,
+                // or making a mess, AND cannot reach a Printing Pod, Warp Receiver, working
+                // duplicant, or its assigned bed, for STUCK_THRESHOLD confirmed seconds.
+                if (doStuckCheck)
                 {
-                    if (cache.Navigator != null)
+                    int bedCell = GetAssignedBedCell(identity);
+                    bool eligible = isIdleChore
+                        || snap.ChoreTypeRef == recoverBreathChoreType
+                        || snap.ChoreTypeRef == peeChoreType;
+                    bool haveTargets = reachTargetCells.Count > 0 || bedCell >= 0;
+
+                    // With nothing to measure against, being stranded is unprovable. Zero the
+                    // timer rather than leaving it latched at whatever it last reached.
+                    if (!eligible || !haveTargets || cache.Navigator == null)
                     {
-                        int cost = cache.Navigator.GetNavigationCost(cachedPodCell);
+                        stuckTimers[id] = 0f;
+                    }
+                    else
+                    {
                         stuckTimers.TryGetValue(id, out float stuckElapsed);
-                        stuckTimers[id] = cost < 0
-                            ? stuckElapsed + STUCK_CHECK_INTERVAL
-                            : 0f;
+                        stuckTimers[id] = CanReachAnyTarget(cache.Navigator, bedCell)
+                            ? 0f
+                            : stuckElapsed + STUCK_CHECK_INTERVAL;
                     }
                 }
                 stuckTimers.TryGetValue(id, out float stuckTime);
@@ -548,12 +615,105 @@ namespace DuplicantStatusBar.Data
             SortSnapshots();
         }
 
-        private static int FindPodCell(int worldId)
+        private static bool IsIdleChore(ChoreType choreType)
         {
-            var telepads = Components.Telepads.GetWorldItems(worldId);
-            if (telepads != null && telepads.Count > 0)
-                return Grid.PosToCell(telepads[0].transform.position);
-            return -1;
+            // No chore at all reads as idle, matching how the game presents an unoccupied dupe.
+            return choreType == null || choreType == idleChoreType;
+        }
+
+        /// <summary>
+        /// Rebuilds the shared reachability targets for the active world: Printing Pods, Warp
+        /// Receivers, and duplicants who currently have real work.
+        /// </summary>
+        private static void CollectReachTargets(int worldId, List<MinionIdentity> dupes)
+        {
+            reachTargetCells.Clear();
+
+            var pads = Components.Telepads.Items;
+            for (int i = 0; i < pads.Count; i++)
+            {
+                var pad = pads[i];
+                if (pad == null || pad.gameObject == null) continue;
+                if (pad.GetMyWorldId() != worldId) continue;
+                reachTargetCells.Add(Grid.PosToCell(pad.transform.position));
+            }
+
+            for (int i = 0; i < warpReceiverCells.Count; i++)
+                reachTargetCells.Add(warpReceiverCells[i]);
+
+            // A stuck-eligible dupe is by definition idle, recovering breath, or making a mess,
+            // so it can never appear in this list and cannot satisfy the test with itself.
+            for (int i = 0; i < dupes.Count; i++)
+            {
+                var identity = dupes[i];
+                if (identity == null || identity.gameObject == null) continue;
+
+                var go = identity.gameObject;
+                var cache = GetOrCreateCache(go.GetInstanceID(), go);
+                if (cache.ChoreDriver == null) continue;
+
+                var chore = cache.ChoreDriver.GetCurrentChore();
+                var choreType = chore?.choreType;
+                if (IsIdleChore(choreType)
+                    || choreType == recoverBreathChoreType
+                    || choreType == peeChoreType)
+                    continue;
+
+                reachTargetCells.Add(Grid.PosToCell(go.transform.position));
+            }
+        }
+
+        private static void RefreshWarpReceiverCells(int worldId)
+        {
+            warpReceiverCells.Clear();
+            try
+            {
+                var receivers = UI.StatusBarScreen.FindSceneObjects<WarpReceiver>();
+                for (int i = 0; i < receivers.Length; i++)
+                {
+                    var receiver = receivers[i];
+                    if (receiver == null || receiver.gameObject == null) continue;
+                    if (receiver.GetMyWorldId() != worldId) continue;
+                    warpReceiverCells.Add(Grid.PosToCell(receiver.transform.position));
+                }
+            }
+            catch (Exception ex)
+            {
+                DSBLog.Log("Stuck", $"Warp receiver scan failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// True when the navigator can path to any reachability target. GetNavigationCost is an
+        /// O(1) lookup into the dupe's own precomputed PathGrid, not a pathfind, so scanning
+        /// every target per dupe is cheap.
+        /// </summary>
+        private static bool CanReachAnyTarget(Navigator navigator, int bedCell)
+        {
+            if (bedCell >= 0 && navigator.GetNavigationCost(bedCell) >= 0)
+                return true;
+
+            for (int i = 0; i < reachTargetCells.Count; i++)
+            {
+                if (navigator.GetNavigationCost(reachTargetCells[i]) >= 0)
+                    return true;
+            }
+            return false;
+        }
+
+        private static int GetAssignedBedCell(MinionIdentity identity)
+        {
+            if (bedSlot == null || identity == null || identity.assignableProxy == null)
+                return -1;
+
+            var proxy = identity.assignableProxy.Get();
+            if (proxy == null) return -1;
+
+            var assignables = proxy.GetComponent<Assignables>();
+            var bed = assignables?.GetAssignable(bedSlot);
+            if (bed == null || bed.gameObject == null) return -1;
+
+            return Grid.PosToCell(bed.transform.position);
         }
 
         private static void PruneTimers(HashSet<int> liveIds)
@@ -594,6 +754,32 @@ namespace DuplicantStatusBar.Data
             bionicOilAmount = db.Amounts.Get("BionicOil");
             bionicGunkAmount = db.Amounts.Get("BionicGunk");
             bionicOxygenTankAmount = db.Amounts.Get("BionicOxygenTank");
+        }
+
+        private static void EnsureChoreTypes()
+        {
+            if (choreTypesSearched) return;
+
+            try
+            {
+                var db = Db.Get();
+                var choreTypes = db?.ChoreTypes;
+                if (choreTypes == null) return;
+
+                choreTypesSearched = true;
+                idleChoreType = choreTypes.Idle;
+                recoverBreathChoreType = choreTypes.RecoverBreath;
+                peeChoreType = choreTypes.Pee;
+                bedSlot = db.AssignableSlots?.Bed;
+
+                DSBLog.Log("Stuck",
+                    $"Chore types resolved idle={idleChoreType?.Id} breath={recoverBreathChoreType?.Id}" +
+                    $" pee={peeChoreType?.Id} bedSlot={bedSlot != null}");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[DSB] Failed to resolve chore types: {ex}");
+            }
         }
 
         private static bool IsSuffocating(SuffocationMonitor.Instance smi, float breathPercent)
