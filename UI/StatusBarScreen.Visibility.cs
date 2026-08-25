@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.UI;
 using DuplicantStatusBar.Core;
 using DuplicantStatusBar.Data;
 
@@ -7,6 +6,8 @@ namespace DuplicantStatusBar.UI
 {
     public sealed partial class StatusBarScreen
     {
+        private readonly Vector3[] resizeGripCorners = new Vector3[4];
+
         private void LogVisibilityDiagnostic()
         {
             DSBLog.Log("Visibility", "--- diagnostic start ---");
@@ -27,10 +28,10 @@ namespace DuplicantStatusBar.UI
                 t = t.parent;
             }
 
-            // Management screen stuck?
-            bool screenOpen = Patches.ManagementMenu_ToggleScreen_Patch.IsScreenOpen;
-            DSBLog.Log("Visibility", $"ManagementScreen.IsScreenOpen={screenOpen}");
+            DSBLog.Log("Visibility", $"ManagementScreen.Active={Patches.ManagementMenu_ToggleScreen_Patch.ActiveScreenName}");
+            DSBLog.Log("Visibility", $"ManagementScreen.FullscreenActive={Patches.ManagementMenu_ToggleScreen_Patch.IsFullscreenScreenOpen}");
             DSBLog.Log("Visibility", $"GameUI.HideUI={DebugHandler.HideUI} ScreenshotMode={DebugHandler.ScreenshotMode} TimelapseMode={DebugHandler.TimelapseMode}");
+            DSBLog.Log("Visibility", $"TutorialVideoScreenVisible={IsTutorialVideoScreenVisible()}");
 
             // Bar panel bounds
             if (barPanel != null)
@@ -54,70 +55,57 @@ namespace DuplicantStatusBar.UI
 
         private void LateUpdate()
         {
-            // Hide bar when any management screen is open or the game UI is hidden for screenshots.
-            bool screenOpen = Patches.ManagementMenu_ToggleScreen_Patch.IsScreenOpen;
+            // Hide the bar only while fullscreen UI owns the screen.
+            bool hideForFullscreenManagement = Patches.ManagementMenu_ToggleScreen_Patch.IsFullscreenScreenOpen;
             bool hideForGameUI = DebugHandler.HideUI;
+            bool hideForTutorialVideo = IsTutorialVideoScreenVisible();
+            bool showCanvas = !hideForFullscreenManagement && !hideForGameUI && !hideForTutorialVideo;
             if (canvasRT != null)
-                canvasRT.gameObject.SetActive(!screenOpen && !hideForGameUI);
-            if (screenOpen || hideForGameUI) return;
+                SetActiveIfChanged(canvasRT.gameObject, showCanvas);
+            if (!showCanvas) return;
 
             // Track resize grip to BarPanel's bottom-right corner
             if (resizeGripRT == null || barPanel == null) return;
 
             if (isCollapsed)
             {
-                resizeGripRT.gameObject.SetActive(false);
+                SetActiveIfChanged(resizeGripRT.gameObject, false);
                 return;
             }
 
             if (lastDupeCount <= 0)
             {
-                resizeGripRT.gameObject.SetActive(false);
+                SetActiveIfChanged(resizeGripRT.gameObject, false);
                 return;
             }
 
-            resizeGripRT.gameObject.SetActive(true);
-            Vector3[] corners = new Vector3[4];
-            barPanel.GetWorldCorners(corners);
-            resizeGripRT.position = corners[3];
+            SetActiveIfChanged(resizeGripRT.gameObject, true);
+            barPanel.GetWorldCorners(resizeGripCorners);
+            resizeGripRT.position = resizeGripCorners[3];
+        }
+
+        private static void SetActiveIfChanged(GameObject go, bool active)
+        {
+            if (go != null && go.activeSelf != active)
+                go.SetActive(active);
+        }
+
+        private static bool IsTutorialVideoScreenVisible()
+        {
+            var videoScreen = VideoScreen.Instance;
+            return videoScreen != null
+                && videoScreen.gameObject != null
+                && videoScreen.gameObject.activeInHierarchy;
         }
 
         // ── Collapse ────────────────────────────────────────────
-
-        private static void LoadFilterIcon(Image target)
-        {
-            string path = DuplicantStatusBarMod.ModPath;
-            if (string.IsNullOrEmpty(path)) return;
-            string file = System.IO.Path.Combine(path, "funnel.png");
-            if (!System.IO.File.Exists(file)) return;
-            var bytes = System.IO.File.ReadAllBytes(file);
-            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            if (!Core.ImageConversionHelper.LoadImage(tex, bytes)) return;
-
-            // Invert: dark pixels → white opaque, light pixels → transparent
-            var pixels = tex.GetPixels32();
-            for (int i = 0; i < pixels.Length; i++)
-            {
-                var p = pixels[i];
-                float lum = (p.r + p.g + p.b) / (3f * 255f);
-                byte alpha = (byte)((1f - lum) * 255f);
-                pixels[i] = new Color32(255, 255, 255, alpha);
-            }
-            tex.SetPixels32(pixels);
-            tex.Apply();
-            tex.filterMode = FilterMode.Bilinear;
-
-            target.sprite = Sprite.Create(tex,
-                new Rect(0, 0, tex.width, tex.height),
-                new Vector2(0.5f, 0.5f));
-        }
 
         private void ToggleCollapse()
         {
             isCollapsed = !isCollapsed;
             bool hasActiveDupes = DupeStatusTracker.ActiveWorldDupeCount > 0;
             bool showContent = !isCollapsed && lastDupeCount > 0;
-            scrollViewGO.SetActive(showContent);
+            SetActiveIfChanged(scrollViewGO, showContent);
             if (isCollapsed || !hasActiveDupes)
                 HideFilterButton();
             else

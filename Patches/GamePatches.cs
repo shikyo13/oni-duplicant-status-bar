@@ -23,26 +23,39 @@ namespace DuplicantStatusBar.Patches
     }
 
     /// <summary>
-    /// Tracks whether a management screen is currently open.
+    /// Tracks whether a fullscreen management screen is currently open.
     /// ManagementMenu.IsFullscreenUIActive() is broken (fullscreenUIs array
     /// is populated before its members are assigned, so it contains nulls).
-    /// This patch watches ToggleScreen to track state reliably.
+    /// This patch watches ToggleScreen to track fullscreen state reliably.
     /// </summary>
     [HarmonyPatch(typeof(ManagementMenu), nameof(ManagementMenu.ToggleScreen))]
     internal static class ManagementMenu_ToggleScreen_Patch
     {
-        internal static bool IsScreenOpen;
+        internal static bool IsFullscreenScreenOpen;
+        internal static string ActiveScreenName = "";
 
         static void Postfix(ManagementMenu __instance, ManagementMenu.ScreenData ___activeScreen)
         {
             try
             {
-                IsScreenOpen = ___activeScreen != null;
+                ActiveScreenName = ___activeScreen?.screen != null
+                    ? ___activeScreen.screen.GetType().Name
+                    : "";
+                IsFullscreenScreenOpen = IsFullscreenManagementScreen(___activeScreen);
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[DSB] ManagementMenu.ToggleScreen error: {ex}");
             }
+        }
+
+        private static bool IsFullscreenManagementScreen(ManagementMenu.ScreenData screenData)
+        {
+            KScreen screen = screenData?.screen;
+            return screen is ResearchScreen
+                || screen is SkillsScreen
+                || screen is StarmapScreen
+                || screen is ClusterMapScreen;
         }
     }
 }

@@ -53,12 +53,11 @@ namespace DuplicantStatusBar.UI
         private bool isOverjoyed;
         private float rainbowHue;
         private Image glowImage;
-        private Texture2D rainbowTex;
-        private Sprite rainbowSprite;
-        private Color32[] rainbowPixels;
-        private int rainbowTexSize;
         private float rainbowPulse;
-        private const int RAINBOW_CORNER = 8;
+        private int rainbowFrameIndex = -1;
+        private int rainbowFrameSize;
+        private const int RAINBOW_FRAME_COUNT = 120;
+        private const float RAINBOW_ANIMATION_FPS = 60f;
         private static LocText locTextTemplate;
         private static bool locTextTemplateSearched;
 
@@ -286,36 +285,38 @@ namespace DuplicantStatusBar.UI
 
                 if (identityChanged || expressionChanged)
                 {
-                    DestroyPortraitSprite();
-
-                    portraitImage.sprite = PortraitCompositor.ComposePortrait(
-                        snapshot.Identity, frames);
-                    currentIdentityId = id;
-                    currentHat = hat;
-                    currentExpression = expr;
-                    currentEyeFrame = frames.EyeFrame;
-                    currentMouthFrame = frames.MouthFrame;
-                    isBlinking = false;
+                    if (!TryApplyCachedPortrait(snapshot.Identity, frames, id, hat, expr))
+                    {
+                        PortraitCompositor.QueuePortraitAnimationWarmup(snapshot.Identity, frames);
+                        if (identityChanged)
+                            DestroyPortraitSprite();
+                        isBlinking = false;
+                    }
                 }
 
                 // Initialize blink timer per-widget (staggered)
                 if (identityChanged)
                     blinkTimer = UnityEngine.Random.Range(2f, 6f);
+                if (identityChanged || expressionChanged)
+                    PortraitCompositor.QueuePortraitAnimationWarmup(snapshot.Identity, frames);
 
-                portraitImage.gameObject.SetActive(true);
-                initialText.gameObject.SetActive(false);
+                if (portraitImage.sprite != null)
+                {
+                    SetActiveIfChanged(portraitImage.gameObject, true);
+                    SetActiveIfChanged(initialText.gameObject, false);
+                }
+                else
+                {
+                    SetActiveIfChanged(portraitImage.gameObject, false);
+                    SetActiveIfChanged(initialText.gameObject, true);
+                    SetInitials(snapshot, size);
+                }
             }
             else
             {
-                portraitImage.gameObject.SetActive(false);
-                initialText.gameObject.SetActive(true);
-                var initials = !string.IsNullOrEmpty(snapshot.Name)
-                    ? snapshot.Name.Substring(0, Math.Min(2, snapshot.Name.Length))
-                    : "?";
-                StatusBarScreen.ApplyFontForText(initialText, initials);
-                if (initialText.text != initials)
-                    initialText.text = initials;
-                initialText.fontSize = size * 0.5f;
+                SetActiveIfChanged(portraitImage.gameObject, false);
+                SetActiveIfChanged(initialText.gameObject, true);
+                SetInitials(snapshot, size);
             }
 
             // Name below card
@@ -341,11 +342,11 @@ namespace DuplicantStatusBar.UI
             hfrt.anchorMax = new Vector2(1f, hp);
             hfrt.offsetMax = new Vector2(-2f, 0f);
             healthFill.color = HealthColor(hp);
-            healthFill.gameObject.SetActive(hp < 0.995f);
+            SetActiveIfChanged(healthFill.gameObject, hp < 0.995f);
 
             // Damage overlay (above portrait — covers missing HP from top down)
             bool showDamage = hp < 0.995f;
-            damageOverlay.gameObject.SetActive(showDamage);
+            SetActiveIfChanged(damageOverlay.gameObject, showDamage);
             if (showDamage)
             {
                 var dort = damageOverlay.rectTransform;
@@ -398,7 +399,7 @@ namespace DuplicantStatusBar.UI
         private void UpdateSkillPointBadge(int points, int cardSz)
         {
             bool show = StatusBarOptions.Instance.ShowSkillPointBadges && points > 0;
-            skillPointBadge.gameObject.SetActive(show);
+            SetActiveIfChanged(skillPointBadge.gameObject, show);
             if (!show) return;
 
             string text = points > 99 ? "99+" : points.ToString();
@@ -419,7 +420,7 @@ namespace DuplicantStatusBar.UI
         private void UpdateEquipmentBadge(DupeSnapshot snapshot, int cardSz)
         {
             bool show = StatusBarOptions.Instance.ShowSuitEquipmentBadge && snapshot.HasEquippedSuit;
-            equipmentBadge.gameObject.SetActive(show);
+            SetActiveIfChanged(equipmentBadge.gameObject, show);
             if (!show) return;
 
             if (equipmentBadgeText.text != "S")
@@ -436,107 +437,98 @@ namespace DuplicantStatusBar.UI
 
         private void DestroyPortraitSprite()
         {
-            if (portraitImage.sprite != null)
-            {
-                var oldTex = portraitImage.sprite.texture;
-                Destroy(portraitImage.sprite);
-                Destroy(oldTex);
-                portraitImage.sprite = null;
-            }
+            // Portrait sprites are shared cache entries owned by PortraitCompositor.
+            portraitImage.sprite = null;
+        }
+
+        private bool TryApplyCachedPortrait(
+            MinionIdentity identity,
+            ExpressionResolver.ExpressionFrames frames,
+            int id,
+            string hat,
+            ExpressionType expr)
+        {
+            if (!PortraitCompositor.TryGetCachedPortrait(identity, frames, out var cachedPortrait))
+                return false;
+
+            ApplyPortraitSprite(cachedPortrait, id, hat, expr, frames);
+            return true;
+        }
+
+        private void ApplyPortraitSprite(
+            Sprite cachedPortrait,
+            int id,
+            string hat,
+            ExpressionType expr,
+            ExpressionResolver.ExpressionFrames frames)
+        {
+            portraitImage.sprite = cachedPortrait;
+            currentIdentityId = id;
+            currentHat = hat;
+            currentExpression = expr;
+            currentEyeFrame = frames.EyeFrame;
+            currentMouthFrame = frames.MouthFrame;
+            isBlinking = false;
+        }
+
+        private void SetInitials(DupeSnapshot snapshot, int size)
+        {
+            var initials = !string.IsNullOrEmpty(snapshot.Name)
+                ? snapshot.Name.Substring(0, Math.Min(2, snapshot.Name.Length))
+                : "?";
+            StatusBarScreen.ApplyFontForText(initialText, initials);
+            if (initialText.text != initials)
+                initialText.text = initials;
+            initialText.fontSize = size * 0.5f;
         }
 
         private void RecomposeWithEyes(int eyeFrame)
         {
             if (currentSnapshot.Identity == null) return;
-            DestroyPortraitSprite();
             // Build frames struct with overridden eye frame, keeping current transforms
             var frames = ExpressionResolver.GetFrames(currentExpression);
             frames.EyeFrame = eyeFrame;
-            portraitImage.sprite = PortraitCompositor.ComposePortrait(
-                currentSnapshot.Identity, frames);
+            if (PortraitCompositor.TryGetCachedPortrait(currentSnapshot.Identity, frames, out var cachedPortrait))
+                portraitImage.sprite = cachedPortrait;
+            else
+                PortraitCompositor.QueuePortraitAnimationWarmup(currentSnapshot.Identity, frames);
         }
 
         private void OnDestroy()
         {
             DestroyPortraitSprite();
-            CleanupRainbow();
         }
 
-        private void UpdateRainbowBorder(int size)
+        private static void SetActiveIfChanged(GameObject go, bool active)
         {
-            if (rainbowTex == null || size != rainbowTexSize)
+            if (go != null && go.activeSelf != active)
+                go.SetActive(active);
+        }
+
+        private void ApplyRainbowBorder(int size)
+        {
+            int safeSize = Mathf.Max(4, size);
+            int cacheSize = StatusBarScreen.Instance != null
+                && StatusBarScreen.Instance.isDraggingResize
+                && rainbowFrameSize > 0
+                    ? rainbowFrameSize
+                    : safeSize;
+            int frameIndex = RainbowBorderCache.GetFrameIndex(rainbowHue);
+            if (rainbowFrameIndex == frameIndex
+                && rainbowFrameSize == cacheSize
+                && borderImage.sprite != null
+                && borderImage.type == Image.Type.Simple)
             {
-                CleanupRainbow();
-                rainbowTex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-                rainbowTex.filterMode = FilterMode.Bilinear;
-                rainbowPixels = new Color32[size * size];
-                rainbowSprite = Sprite.Create(rainbowTex,
-                    new Rect(0, 0, size, size),
-                    new Vector2(0.5f, 0.5f), 100f,
-                    0, SpriteMeshType.FullRect);
-                rainbowTexSize = size;
+                return;
             }
 
-            float cx = size * 0.5f;
-            float cy = size * 0.5f;
-            int sparkSeed = Time.frameCount / 4;
-
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    // Corner alpha (reuse MakeRoundedRect logic)
-                    float dx = 0f, dy = 0f;
-                    if (x < RAINBOW_CORNER) dx = RAINBOW_CORNER - x - 0.5f;
-                    else if (x >= size - RAINBOW_CORNER) dx = x - (size - RAINBOW_CORNER) + 0.5f;
-                    if (y < RAINBOW_CORNER) dy = RAINBOW_CORNER - y - 0.5f;
-                    else if (y >= size - RAINBOW_CORNER) dy = y - (size - RAINBOW_CORNER) + 0.5f;
-
-                    byte alpha;
-                    if (dx > 0f && dy > 0f)
-                    {
-                        float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                        alpha = (byte)(Mathf.Clamp01(RAINBOW_CORNER - dist + 0.5f) * 255);
-                    }
-                    else
-                    {
-                        alpha = 255;
-                    }
-
-                    // Angular hue (clockwise from 12 o'clock)
-                    float angle = Mathf.Atan2(x - cx, y - cy);
-                    float normalizedAngle = angle / (2f * Mathf.PI) + 0.5f;
-                    float hue = (normalizedAngle - rainbowHue) % 1f;
-                    if (hue < 0f) hue += 1f;
-
-                    Color c = Color.HSVToRGB(hue, 1f, 1f);
-
-                    // Sparkle (~4% of pixels, re-randomized every 4 frames)
-                    int hash = (x * 7919 + y * 4813 + sparkSeed * 3571) & 0x3FF;
-                    if (hash < 40)
-                        c = Color.Lerp(c, Color.white, 0.7f);
-
-                    rainbowPixels[y * size + x] = new Color32(
-                        (byte)(c.r * 255), (byte)(c.g * 255),
-                        (byte)(c.b * 255), alpha);
-                }
-            }
-
-            rainbowTex.SetPixels32(rainbowPixels);
-            rainbowTex.Apply(false, false);
-
-            borderImage.sprite = rainbowSprite;
+            Sprite sprite = RainbowBorderCache.GetSprite(cacheSize, frameIndex);
+            borderImage.sprite = sprite;
             borderImage.type = Image.Type.Simple;
-            glowImage.sprite = rainbowSprite;
-            glowImage.gameObject.SetActive(true);
-        }
-
-        private void CleanupRainbow()
-        {
-            if (rainbowSprite != null) { Destroy(rainbowSprite); rainbowSprite = null; }
-            if (rainbowTex != null) { Destroy(rainbowTex); rainbowTex = null; }
-            rainbowPixels = null;
-            rainbowTexSize = 0;
+            glowImage.sprite = sprite;
+            SetActiveIfChanged(glowImage.gameObject, true);
+            rainbowFrameIndex = frameIndex;
+            rainbowFrameSize = cacheSize;
         }
 
         private void UpdateBadges(uint activeMask,
@@ -563,7 +555,7 @@ namespace DuplicantStatusBar.UI
                 if ((heldMask & (1 << (int)a)) == 0) continue;
                 if (a == AlertType.Overjoyed) continue; // rainbow border replaces badge
 
-                badgeImages[slot].gameObject.SetActive(true);
+                SetActiveIfChanged(badgeImages[slot].gameObject, true);
                 badgeImages[slot].color = AlertColor(a);
                 var sym = a == AlertType.Idle ? "?" : "!";
                 if (badgeSymbols[slot].text != sym)
@@ -578,7 +570,7 @@ namespace DuplicantStatusBar.UI
                 foreach (var reg in activeCustom)
                 {
                     if (slot >= MAX_BADGES) break;
-                    badgeImages[slot].gameObject.SetActive(true);
+                    SetActiveIfChanged(badgeImages[slot].gameObject, true);
                     badgeImages[slot].color = reg.BaseColor;
                     if (badgeSymbols[slot].text != reg.BadgeSymbol)
                         badgeSymbols[slot].text = reg.BadgeSymbol;
@@ -588,7 +580,7 @@ namespace DuplicantStatusBar.UI
 
             // Hide unused slots
             for (int i = slot; i < MAX_BADGES; i++)
-                badgeImages[i].gameObject.SetActive(false);
+                SetActiveIfChanged(badgeImages[i].gameObject, false);
         }
 
         private static float HoldTime(AlertType alert)
@@ -613,9 +605,9 @@ namespace DuplicantStatusBar.UI
 
             if (isOverjoyed)
             {
-                rainbowHue = (rainbowHue + dt * 0.5f) % 1f;
+                rainbowHue = (rainbowHue + dt * (RAINBOW_ANIMATION_FPS / RAINBOW_FRAME_COUNT)) % 1f;
                 rainbowPulse += dt * 5f;
-                UpdateRainbowBorder((int)cardLayout.preferredWidth);
+                ApplyRainbowBorder((int)cardLayout.preferredWidth);
 
                 float pulse = 0.85f + 0.15f * Mathf.Sin(rainbowPulse);
                 borderImage.color = new Color(1f, 1f, 1f, pulse);
@@ -630,7 +622,9 @@ namespace DuplicantStatusBar.UI
                 {
                     borderImage.sprite = RoundedRect;
                     borderImage.type = Image.Type.Sliced;
-                    glowImage.gameObject.SetActive(false);
+                    SetActiveIfChanged(glowImage.gameObject, false);
+                    rainbowFrameIndex = -1;
+                    rainbowFrameSize = 0;
                 }
 
                 var lerpedBorder = Color.Lerp(borderImage.color, targetBorderColor, t);

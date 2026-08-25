@@ -27,7 +27,7 @@ namespace DuplicantStatusBar.UI
             var opts = StatusBarOptions.Instance;
             float canvasW = EffectiveCanvasSize().x;
             if (scrollViewGO != null)
-                scrollViewGO.SetActive(!isCollapsed);
+                SetActiveIfChanged(scrollViewGO, !isCollapsed);
 
             int size;
             int cols;
@@ -136,7 +136,7 @@ namespace DuplicantStatusBar.UI
             scrollViewLayout.preferredHeight = Mathf.Max(0, viewH);
             scrollViewLayout.preferredWidth = viewW;
             scrollRect.vertical = needsScroll;
-            scrollbarGO.SetActive(needsScroll);
+            SetActiveIfChanged(scrollbarGO, needsScroll);
 
             // Filter button: full text -> compact arrow -> hidden
             // Full text needs room for the measured button width + title + margins
@@ -183,9 +183,9 @@ namespace DuplicantStatusBar.UI
             if (scrollRect != null)
                 scrollRect.vertical = false;
             if (scrollbarGO != null)
-                scrollbarGO.SetActive(false);
+                SetActiveIfChanged(scrollbarGO, false);
             if (scrollViewGO != null)
-                scrollViewGO.SetActive(false);
+                SetActiveIfChanged(scrollViewGO, false);
             if (keepFilterAvailable && !isCollapsed)
                 ShowFullFilterButton();
             else
@@ -197,7 +197,7 @@ namespace DuplicantStatusBar.UI
         {
             if (filterBtnGO == null) return;
             var fRT = filterBtnGO.GetComponent<RectTransform>();
-            filterBtnGO.SetActive(true);
+            SetActiveIfChanged(filterBtnGO, true);
             if (filterTMP != null)
                 filterTMP.text = (string)DSB.UI.POPUP_SORTFILTER;
             if (fRT != null)
@@ -213,7 +213,7 @@ namespace DuplicantStatusBar.UI
         {
             if (filterBtnGO == null) return;
             var fRT = filterBtnGO.GetComponent<RectTransform>();
-            filterBtnGO.SetActive(true);
+            SetActiveIfChanged(filterBtnGO, true);
             if (filterTMP != null)
                 filterTMP.text = "\u25BC";
             if (fRT != null)
@@ -228,7 +228,7 @@ namespace DuplicantStatusBar.UI
         private void HideFilterButton()
         {
             if (filterBtnGO != null)
-                filterBtnGO.SetActive(false);
+                SetActiveIfChanged(filterBtnGO, false);
             ResetHeaderFilterPadding();
         }
 

@@ -1230,6 +1230,13 @@ namespace DuplicantStatusBar.UI
         {
             if (Game.Instance == null) return;
 
+            PortraitCompositor.WarmQueuedPortraitAnimations();
+            if (!isDraggingResize && lastComputedSize > 0
+                && StatusBarOptions.Instance.AlertOverjoyed)
+            {
+                RainbowBorderCache.Warm(lastComputedSize + 4);
+            }
+
             // During resize drag, refresh every frame for smooth card reflow
             if (isDraggingResize)
             {
@@ -1280,6 +1287,7 @@ namespace DuplicantStatusBar.UI
             Instance = null;
             DupeTooltip.Cleanup();
             SortFilterPopup.Cleanup();
+            RainbowBorderCache.Clear();
             PortraitCompositor.ClearCaches();
             SaveState();
             Core.DSBLog.Close();
@@ -1367,6 +1375,9 @@ namespace DuplicantStatusBar.UI
 
         private void RefreshWidgets()
         {
+            long profilerMarker = ProfilerMarkers.Begin("StatusBarScreen.RefreshWidgets");
+            try
+            {
             var opts = StatusBarOptions.Instance;
 
             // Live-update opacity when option changes
@@ -1437,9 +1448,14 @@ namespace DuplicantStatusBar.UI
             }
 
             // Evict cached portrait textures for dead/transferred dupes
-            PortraitCompositor.EvictStale(
-                System.Linq.Enumerable.Select(snaps,
-                    s => s.Identity != null ? s.Identity.GetInstanceID() : 0));
+            PortraitCompositor.EvictStale(snaps);
+            ProfilerMarkers.AddValue("StatusBarScreen.Snapshots", snaps.Count);
+            ProfilerMarkers.AddValue("StatusBarScreen.Widgets", widgets.Count);
+            }
+            finally
+            {
+                ProfilerMarkers.End("StatusBarScreen.RefreshWidgets", profilerMarker);
+            }
         }
 
         internal void ResetToDefaults()
@@ -1449,7 +1465,7 @@ namespace DuplicantStatusBar.UI
             int visibleDupeCount = DupeStatusTracker.Snapshots.Count > 0
                 ? DupeStatusTracker.Snapshots.Count
                 : Mathf.Max(0, lastDupeCount);
-            scrollViewGO.SetActive(visibleDupeCount > 0);
+            SetActiveIfChanged(scrollViewGO, visibleDupeCount > 0);
             if (hasActiveDupes)
                 UpdateGridLayout(visibleDupeCount);
             else
@@ -1536,8 +1552,8 @@ namespace DuplicantStatusBar.UI
             }
 
             isCollapsed = PlayerPrefs.GetInt(PC, 0) == 1;
-            scrollViewGO.SetActive(!isCollapsed);
-            if (filterBtnGO != null) filterBtnGO.SetActive(!isCollapsed);
+            SetActiveIfChanged(scrollViewGO, !isCollapsed);
+            if (filterBtnGO != null) SetActiveIfChanged(filterBtnGO, !isCollapsed);
             if (isCollapsed && collapseLabel != null)
                 collapseLabel.text = "+";
 

@@ -297,13 +297,14 @@ namespace DuplicantStatusBar.UI
         {
             try
             {
-                var sprite = PortraitCompositor.GetSpriteFromSymbol(symbol, frame);
-                if (sprite == null) { Log($"  {label}: GetSpriteFromSymbol returned null"); return; }
+                if (!TryGetSymbolRect(symbol, frame, out _, out var r, out float ppu))
+                {
+                    Log($"  {label}: symbol rect unavailable");
+                    return;
+                }
 
-                var r = sprite.textureRect;
                 Log($"  {label}: textureRect=({r.x:F0},{r.y:F0},{r.width:F0},{r.height:F0})" +
-                    $" ppu={sprite.pixelsPerUnit:F0}");
-                UnityEngine.Object.Destroy(sprite);
+                    $" ppu={ppu:F0}");
             }
             catch (Exception ex) { Log($"  {label} sprite error: {ex.Message}"); }
         }
@@ -345,15 +346,14 @@ namespace DuplicantStatusBar.UI
             if (sym == null) return;
             try
             {
-                var sprite = PortraitCompositor.GetSpriteFromSymbol(sym, frame);
-                if (sprite == null) return;
+                if (!TryGetSymbolRect(sym, frame, out _, out var rect, out _))
+                    return;
 
-                int w = (int)sprite.textureRect.width;
-                int h = (int)sprite.textureRect.height;
+                int w = (int)rect.width;
+                int h = (int)rect.height;
                 int xStart = (canvasSize / 2) - (w / 2) + xOff;
                 int yStart = (canvasSize / 2) - (h / 2) + yOff;
                 Log($"  CANVAS: {label}@({xStart},{yStart}) sprite={w}x{h} offset=({xOff},{yOff})");
-                UnityEngine.Object.Destroy(sprite);
             }
             catch (Exception ex) { Log($"  {label} position error: {ex.Message}"); }
         }
@@ -417,11 +417,10 @@ namespace DuplicantStatusBar.UI
             if (symbol == null) return;
             try
             {
-                var sprite = PortraitCompositor.GetSpriteFromSymbol(symbol, frame);
-                if (sprite == null) return;
+                if (!TryGetSymbolRect(symbol, frame, out var atlas, out var r, out _))
+                    return;
 
-                var r = sprite.textureRect;
-                var readable = ReadbackTexture(sprite.texture);
+                var readable = ReadbackTexture(atlas);
                 if (readable != null)
                 {
                     var cropped = new Texture2D((int)r.width, (int)r.height, TextureFormat.RGBA32, false);
@@ -433,9 +432,61 @@ namespace DuplicantStatusBar.UI
                     UnityEngine.Object.Destroy(cropped);
                     UnityEngine.Object.Destroy(readable);
                 }
-                UnityEngine.Object.Destroy(sprite);
             }
             catch (Exception ex) { Log($"  {filename} error: {ex.Message}"); }
+        }
+
+        private static bool TryGetSymbolRect(
+            KAnim.Build.Symbol symbol,
+            int frameOverride,
+            out Texture2D atlas,
+            out Rect rect,
+            out float pixelsPerUnit)
+        {
+            atlas = null;
+            rect = default;
+            pixelsPerUnit = 100f;
+
+            if (symbol == null || symbol.build == null || symbol.frameLookup == null || symbol.frameLookup.Length == 0)
+                return false;
+
+            int frameIdx = frameOverride >= 0 ? frameOverride : 0;
+            if (frameIdx >= symbol.frameLookup.Length)
+                frameIdx = 0;
+            var frame = symbol.GetFrame(frameIdx);
+            if (frame.Equals(default(KAnim.Build.SymbolFrameInstance)))
+                return false;
+
+            try
+            {
+                atlas = symbol.build.GetTexture(0);
+            }
+            catch
+            {
+                return false;
+            }
+            if (atlas == null)
+                return false;
+
+            float x = frame.uvMin.x;
+            float x2 = frame.uvMax.x;
+            float y = frame.uvMax.y;
+            float y2 = frame.uvMin.y;
+            int w = (int)(atlas.width * Mathf.Abs(x2 - x));
+            int h = (int)(atlas.height * Mathf.Abs(y2 - y));
+            if (w <= 0 || h <= 0)
+                return false;
+
+            float bboxW = Mathf.Abs(frame.bboxMax.x - frame.bboxMin.x);
+            if (w != 0 && bboxW > 0)
+                pixelsPerUnit = 100f / (bboxW / w);
+
+            rect = new Rect(
+                (int)(atlas.width * Mathf.Min(x, x2)),
+                (int)(atlas.height * Mathf.Min(y, y2)),
+                w,
+                h);
+            return true;
         }
 
         #endregion
