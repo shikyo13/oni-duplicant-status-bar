@@ -40,7 +40,8 @@ namespace DuplicantStatusBar.API.Experimental
 
         /// <summary>
         /// Priority for badge ordering. Lower = more urgent (shown first).
-        /// Built-in alerts range 0–12. Use 100+ to appear after built-ins.
+        /// Built-ins use their index in DupeSnapshot.AlertPriority and win ties.
+        /// Use 100+ to appear after built-ins.
         /// </summary>
         public int Priority { get; set; } = 100;
 

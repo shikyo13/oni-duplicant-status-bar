@@ -56,6 +56,7 @@ namespace DuplicantStatusBar.Localization
                 public static LocString DISEASED = "Diseased";
                 public static LocString OVERJOYED = "Overjoyed";
                 public static LocString STUCK = "Stuck";
+                public static LocString BEDUNREACHABLE = "Cannot reach assigned bed";
                 public static LocString IDLE = "Idle";
                 public static LocString INCAPACITATED = "Incapacitated";
                 public static LocString LOWBATTERY = "Low Battery";
@@ -247,7 +248,8 @@ namespace DuplicantStatusBar.Localization
                 public static class ALERTSTUCK
                 {
                     public static LocString NAME = "Stuck Alert";
-                    public static LocString DESC = "Show badge when dupe cannot reach the printing pod.";
+                    public static LocString DESC =
+                        "Show a badge when a dupe is trapped or cannot reach their assigned bed on the current asteroid for 2 seconds of simulation time. Bed access is checked during all activities. Rocket interiors are excluded.";
                 }
 
                 public static class ALERTIDLE

@@ -147,6 +147,10 @@ msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.STUCK"
 msgid "Stuck"
 msgstr "被困"
 
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.BEDUNREACHABLE"
+msgid "Cannot reach assigned bed"
+msgstr "无法到达指定床铺"
+
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.IDLE"
 msgid "Idle"
 msgstr "空闲"
@@ -426,8 +430,8 @@ msgid "Stuck Alert"
 msgstr "被困警报"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTSTUCK.DESC"
-msgid "Show badge when dupe cannot reach the printing pod."
-msgstr "复制人无法到达打印舱时显示徽章。"
+msgid "Show a badge when a dupe is trapped or cannot reach their assigned bed on the current asteroid for 2 seconds of simulation time. Bed access is checked during all activities. Rocket interiors are excluded."
+msgstr "当复制人被困，或在当前小行星上连续2秒模拟时间内无法到达指定床铺时显示徽章。所有活动期间都会检查床铺是否可达。火箭内部不进行此检查。"
 
 # Options property strings — Alert Idle
 

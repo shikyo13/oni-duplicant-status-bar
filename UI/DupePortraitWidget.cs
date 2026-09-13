@@ -262,6 +262,21 @@ namespace DuplicantStatusBar.UI
 
         public void SetSnapshot(DupeSnapshot snapshot, int size)
         {
+            bool occupantChanged = currentSnapshot.Identity != snapshot.Identity;
+            if (occupantChanged)
+            {
+                // Widgets are reused by sorted slot, but hysteresis belongs to a dupe.
+                heldMask = currentAlertMask = 0;
+                Array.Clear(holdTimers, 0, holdTimers.Length);
+                pulseTimer = rainbowHue = rainbowPulse = 0f;
+                isBlinking = false;
+                blinkTimer = UnityEngine.Random.Range(2f, 6f);
+                rainbowFrameIndex = -1;
+                rainbowFrameSize = 0;
+                borderImage.sprite = RoundedRect;
+                borderImage.type = Image.Type.Sliced;
+                SetActiveIfChanged(glowImage.gameObject, false);
+            }
             currentSnapshot = snapshot;
 
             int cardSz = size + 4;
@@ -342,6 +357,11 @@ namespace DuplicantStatusBar.UI
 
             // Background = dark base blended with stress color (smoothed)
             targetFillColor = Color.Lerp(ColorUtil.DarkBase, tc, 0.30f);
+            if (occupantChanged)
+            {
+                borderImage.color = targetBorderColor;
+                bgFill.color = targetFillColor;
+            }
 
             // Health fill (below portrait)
             float hp = Mathf.Clamp01(snapshot.HealthPercent / 100f);
@@ -401,6 +421,7 @@ namespace DuplicantStatusBar.UI
                 badgeSymbols[i].fontSize = Mathf.Max(7f, badgeSize * 0.6f);
                 slot++;
             }
+            DupeTooltip.Refresh(snapshot, transform as RectTransform);
         }
 
         private void UpdateSkillPointBadge(int points, int cardSz)
@@ -503,7 +524,13 @@ namespace DuplicantStatusBar.UI
 
         private void OnDestroy()
         {
+            DupeTooltip.HideFor(transform as RectTransform);
             DestroyPortraitSprite();
+        }
+
+        private void OnDisable()
+        {
+            DupeTooltip.HideFor(transform as RectTransform);
         }
 
         private static void SetActiveIfChanged(GameObject go, bool active)
@@ -554,35 +581,42 @@ namespace DuplicantStatusBar.UI
                 }
             }
 
-            // Walk heldMask in priority order, populate up to MAX_BADGES slots
-            int slot = 0;
-            foreach (var a in DupeSnapshot.AlertPriority)
-            {
-                if (slot >= MAX_BADGES) break;
-                if ((heldMask & (1 << (int)a)) == 0) continue;
-                if (a == AlertType.Overjoyed) continue; // rainbow border replaces badge
-
-                SetActiveIfChanged(badgeImages[slot].gameObject, true);
-                badgeImages[slot].color = AlertColor(a);
-                var sym = a == AlertType.Idle ? "?" : "!";
-                if (badgeSymbols[slot].text != sym)
-                    badgeSymbols[slot].text = sym;
-                slot++;
-            }
-
-            // Custom alert badges in remaining slots
+            // Merge custom priorities with the built-in priority indexes before
+            // applying the badge limit. Built-ins win ties.
             var activeCustom = API.Internal.AlertRegistry.GetActiveCustomAlerts(customAlerts);
-            if (activeCustom != null)
+            int slot = 0;
+            int builtin = 0, custom = 0;
+            while (slot < MAX_BADGES)
             {
-                foreach (var reg in activeCustom)
+                while (builtin < DupeSnapshot.AlertPriority.Length)
                 {
-                    if (slot >= MAX_BADGES) break;
-                    SetActiveIfChanged(badgeImages[slot].gameObject, true);
-                    badgeImages[slot].color = reg.BaseColor;
-                    if (badgeSymbols[slot].text != reg.BadgeSymbol)
-                        badgeSymbols[slot].text = reg.BadgeSymbol;
-                    slot++;
+                    var type = DupeSnapshot.AlertPriority[builtin];
+                    if (type != AlertType.Overjoyed && (heldMask & (1u << (int)type)) != 0)
+                        break;
+                    builtin++;
                 }
+                bool hasBuiltin = builtin < DupeSnapshot.AlertPriority.Length;
+                bool hasCustom = activeCustom != null && custom < activeCustom.Count;
+                if (!hasBuiltin && !hasCustom) break;
+
+                Color color;
+                string symbol;
+                if (hasCustom && (!hasBuiltin || activeCustom[custom].Priority < builtin))
+                {
+                    var reg = activeCustom[custom++];
+                    color = reg.BaseColor;
+                    symbol = reg.BadgeSymbol;
+                }
+                else
+                {
+                    var type = DupeSnapshot.AlertPriority[builtin++];
+                    color = AlertColor(type);
+                    symbol = type == AlertType.Idle ? "?" : "!";
+                }
+                SetActiveIfChanged(badgeImages[slot].gameObject, true);
+                badgeImages[slot].color = color;
+                if (badgeSymbols[slot].text != symbol) badgeSymbols[slot].text = symbol;
+                slot++;
             }
 
             // Hide unused slots
@@ -705,7 +739,7 @@ namespace DuplicantStatusBar.UI
 
         public void OnPointerExit(PointerEventData eventData)
         {
-            DupeTooltip.Hide();
+            DupeTooltip.HideFor(transform as RectTransform);
         }
 
         // ── Colors ──────────────────────────────────────

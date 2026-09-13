@@ -148,6 +148,10 @@ msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.STUCK"
 msgid "Stuck"
 msgstr "Zaseknutý"
 
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.BEDUNREACHABLE"
+msgid "Cannot reach assigned bed"
+msgstr "Nelze dosáhnout přiřazené postele"
+
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.IDLE"
 msgid "Idle"
 msgstr "Nečinný"
@@ -383,8 +387,8 @@ msgid "Stuck Alert"
 msgstr "Varování zaseknutí"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTSTUCK.DESC"
-msgid "Show badge when dupe cannot reach the printing pod."
-msgstr "Zobrazit odznak, když duplikant nemůže dosáhnout tiskového modulu."
+msgid "Show a badge when a dupe is trapped or cannot reach their assigned bed on the current asteroid for 2 seconds of simulation time. Bed access is checked during all activities. Rocket interiors are excluded."
+msgstr "Zobrazit odznak, když je duplikant uvězněn nebo po dobu 2 sekund simulace nemůže dosáhnout své přiřazené postele na současném asteroidu. Dostupnost postele se kontroluje při všech činnostech. Interiéry raket jsou vynechány."
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTIDLE.NAME"
 msgid "Idle Alert"

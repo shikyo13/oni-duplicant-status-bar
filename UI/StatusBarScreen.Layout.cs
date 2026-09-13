@@ -26,6 +26,7 @@ namespace DuplicantStatusBar.UI
 
             var opts = StatusBarOptions.Instance;
             float canvasW = EffectiveCanvasSize().x;
+            ApplyPanelSizeConstraints(!isCollapsed);
             if (scrollViewGO != null)
                 SetActiveIfChanged(scrollViewGO, !isCollapsed);
 
@@ -127,11 +128,21 @@ namespace DuplicantStatusBar.UI
             displayRows = ApplyRowLimit(displayRows, rows, opts, ref needsScroll,
                 !hConstrained);
 
+            if (needsScroll && wConstrained)
+            {
+                cols = Mathf.Min(cols, BoxLayoutCalculator.FitColumns(barWidthPx, size, true));
+                rows = Mathf.CeilToInt((float)dupeCount / cols);
+                grid.constraintCount = cols;
+                grid.startAxis = rows > cols ? GridLayoutGroup.Axis.Vertical : GridLayoutGroup.Axis.Horizontal;
+            }
+
             float viewH = displayRows * (totalH + spacing) - spacing
                          + grid.padding.top + grid.padding.bottom;
             float viewW = cols * totalW + Mathf.Max(0, cols - 1) * hSpacing
                         + grid.padding.left + grid.padding.right;
             if (needsScroll) viewW += 12f;
+            if (wConstrained) viewW = barWidthPx;
+            if (hConstrained) viewH = barHeightPx - (headerRT != null ? headerRT.rect.height : 20f);
 
             scrollViewLayout.preferredHeight = Mathf.Max(0, viewH);
             scrollViewLayout.preferredWidth = viewW;
@@ -165,6 +176,7 @@ namespace DuplicantStatusBar.UI
 
         private void ApplyEmptyLayout(bool keepFilterAvailable)
         {
+            ApplyPanelSizeConstraints(false);
             var opts = StatusBarOptions.Instance;
             int size = Mathf.Clamp(opts.PortraitSize, MIN_CARD_SIZE, 96);
             lastComputedSize = size;
@@ -273,72 +285,8 @@ namespace DuplicantStatusBar.UI
         private static void DeriveLayout(float W, float H, int N,
             out int size, out int cols, out bool needsScroll, out bool flowVertical)
         {
-            const int PAD_LR = 8, SPACING = 4;
-            const int CARD_W_OH = 10, CARD_H_OH = 22;
-            const int MAX_BOX_SIZE = 256;
-
-            float A = W - PAD_LR + SPACING;
-            float B0 = H - 8 + SPACING;
-
-            // Quadratic: find column count where width and height constraints balance.
-            // From sizeFromW = sizeFromH => B0*c^2 - 12*N*c - A*N = 0
-            float cIdeal = 1f;
-            if (B0 > 0f)
-            {
-                float disc = 36f * N * N + A * B0 * N;
-                cIdeal = (6f * N + Mathf.Sqrt(Mathf.Max(0f, disc))) / B0;
-            }
-
-            int cLo = Mathf.Clamp(Mathf.FloorToInt(cIdeal), 1, N);
-            int cHi = Mathf.Clamp(Mathf.CeilToInt(cIdeal), 1, N);
-
-            int bestSize = -1, bestCols = 1;
-
-            // Evaluate floor/ceil of ideal + boundary guards (1 and N)
-            for (int pass = 0; pass < 4; pass++)
-            {
-                int c = pass == 0 ? 1 : pass == 1 ? cLo : pass == 2 ? cHi : N;
-                int r = Mathf.CeilToInt((float)N / c);
-
-                float sizeFromW = A / c - SPACING - CARD_W_OH;
-
-                // First pass: baseline padding
-                float cellH = B0 / r - SPACING;
-                int s = Mathf.FloorToInt(Mathf.Min(sizeFromW, cellH - CARD_H_OH));
-                s = Mathf.Clamp(s, MIN_CARD_SIZE, MAX_BOX_SIZE);
-
-                // Badge overflow correction
-                float badge = Mathf.Max(9f, (s + 4) * 0.28f);
-                int padTop = Mathf.Max(4, Mathf.CeilToInt(badge * 0.35f));
-                float B2 = H - padTop - 4 + SPACING;
-                float cellH2 = B2 / r - SPACING;
-                s = Mathf.FloorToInt(Mathf.Clamp(
-                    Mathf.Min(sizeFromW, cellH2 - CARD_H_OH), MIN_CARD_SIZE, MAX_BOX_SIZE));
-
-                if (s >= bestSize)
-                {
-                    bestSize = s;
-                    bestCols = c;
-                }
-            }
-
-            if (bestSize < MIN_CARD_SIZE)
-            {
-                bestSize = MIN_CARD_SIZE;
-                float cellW_min = MIN_CARD_SIZE + CARD_W_OH + SPACING;
-                bestCols = Mathf.Clamp(
-                    Mathf.FloorToInt((W - PAD_LR + SPACING) / cellW_min), 1, N);
-                needsScroll = true;
-            }
-            else
-            {
-                needsScroll = false;
-            }
-
-            size = bestSize;
-            cols = bestCols;
-            int rows = Mathf.CeilToInt((float)N / cols);
-            flowVertical = rows > cols;
+            BoxLayoutCalculator.Calculate(W, H, N, MIN_CARD_SIZE,
+                out size, out cols, out needsScroll, out flowVertical);
         }
 
         internal void ComputeContentPreferredSizes(float constraintW, float constraintH,
@@ -434,6 +382,8 @@ namespace DuplicantStatusBar.UI
             contentW = c * tW + Mathf.Max(0, c - 1) * 4 + 4 + 4;
             if (scroll) contentW += 12f;
             contentH = displayR * (tH + 4) - 4 + padTop + 4;
+            if (wCon) contentW = constraintW;
+            if (hCon) contentH = Mathf.Max(0, constraintH - headerH);
         }
 
         internal float GetCurrentBoxWidth()

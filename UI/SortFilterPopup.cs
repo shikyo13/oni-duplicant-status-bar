@@ -5,6 +5,7 @@ using UnityEngine.UI;
 using TMPro;
 using DuplicantStatusBar.Config;
 using DuplicantStatusBar.Data;
+using PeterHan.PLib.Options;
 using DSB = DuplicantStatusBar.Localization.STRINGS.DUPLICANTSTATUSBAR;
 
 namespace DuplicantStatusBar.UI
@@ -550,31 +551,31 @@ namespace DuplicantStatusBar.UI
         {
             // Commit sort
             StatusBarOptions.Instance.SortOrder = pendingSort;
+            POptions.WriteSettings(StatusBarOptions.Instance);
             DupeStatusTracker.SortSnapshots();
 
             // Commit smart filters
             AlertsOnly = pendingAlertsOnly;
             StressedOnly = pendingStressedOnly;
-            HiddenRoles.Clear();
+            // Only update entries shown by this world's popup. Other worlds may
+            // have hidden dupes or roles which are absent from these lists.
             for (int i = 0; i < roleKeys.Count; i++)
             {
-                if (!roleVisible[i])
+                if (displayToHats.TryGetValue(roleKeys[i], out var hats))
                 {
-                    // Expand display name into all hat IDs that share it
-                    if (displayToHats.TryGetValue(roleKeys[i], out var hats))
+                    for (int h = 0; h < hats.Count; h++)
                     {
-                        for (int h = 0; h < hats.Count; h++)
-                            HiddenRoles.Add(hats[h]);
+                        if (roleVisible[i]) HiddenRoles.Remove(hats[h]);
+                        else HiddenRoles.Add(hats[h]);
                     }
                 }
             }
 
             // Commit per-dupe filter
-            HiddenDupes.Clear();
             for (int i = 0; i < filterNames.Count; i++)
             {
-                if (!filterVisible[i])
-                    HiddenDupes.Add(filterNames[i]);
+                if (filterVisible[i]) HiddenDupes.Remove(filterNames[i]);
+                else HiddenDupes.Add(filterNames[i]);
             }
 
             SaveHiddenDupes();
@@ -584,6 +585,8 @@ namespace DuplicantStatusBar.UI
 
         private static void Reset()
         {
+            HiddenDupes.Clear();
+            HiddenRoles.Clear();
             pendingSort = SortOrder.StressDescending;
             pendingAlertsOnly = false;
             pendingStressedOnly = false;

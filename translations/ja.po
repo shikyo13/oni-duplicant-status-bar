@@ -148,6 +148,10 @@ msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.STUCK"
 msgid "Stuck"
 msgstr "立ち往生"
 
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.BEDUNREACHABLE"
+msgid "Cannot reach assigned bed"
+msgstr "割り当てられたベッドに到達できません"
+
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.IDLE"
 msgid "Idle"
 msgstr "待機中"
@@ -383,8 +387,8 @@ msgid "Stuck Alert"
 msgstr "立ち往生アラート"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTSTUCK.DESC"
-msgid "Show badge when dupe cannot reach the printing pod."
-msgstr "デュプリカントが印刷ポッドに到達できない時にバッジを表示します。"
+msgid "Show a badge when a dupe is trapped or cannot reach their assigned bed on the current asteroid for 2 seconds of simulation time. Bed access is checked during all activities. Rocket interiors are excluded."
+msgstr "複製人間が閉じ込められているか、現在の小惑星で割り当てられたベッドにシミュレーション時間で2秒間到達できない場合にバッジを表示します。すべての活動中にベッドへの経路を確認します。ロケット内部は対象外です。"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTIDLE.NAME"
 msgid "Idle Alert"

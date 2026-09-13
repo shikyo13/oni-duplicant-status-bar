@@ -14,6 +14,8 @@ namespace DuplicantStatusBar.UI
         private static GameObject tooltipGO;
         private static TMPro.TextMeshProUGUI tooltipText;
         private static RectTransform tooltipRT;
+        private static RectTransform activeAnchor;
+        private static MinionIdentity activeIdentity;
         private static readonly StringBuilder sb = new StringBuilder(256);
 
         // Pooled animated alert text elements
@@ -105,7 +107,12 @@ namespace DuplicantStatusBar.UI
 
         public static void Show(DupeSnapshot snap, RectTransform anchor)
         {
-            if (tooltipGO == null) return;
+            if (tooltipGO == null || anchor == null) return;
+
+            bool sameSubject = tooltipGO.activeSelf && activeAnchor == anchor
+                && activeIdentity == snap.Identity;
+            activeAnchor = anchor;
+            activeIdentity = snap.Identity;
 
             tooltipGO.SetActive(true);
             tooltipGO.transform.SetAsLastSibling();
@@ -218,12 +225,15 @@ namespace DuplicantStatusBar.UI
                 if (slot >= MAX_ALERT_SLOTS) break;
                 if (!snap.HasAlert(alert)) continue;
 
-                string alertLabel = AlertLabel(alert);
+                string alertLabel = alert == AlertType.Stuck && snap.StuckReason == StuckReason.BedUnreachable
+                    ? (string)DSB.ALERTS.BEDUNREACHABLE : AlertLabel(alert);
+                if (!sameSubject || slot >= activeAlertCount || activeAlertTypes[slot] != alert)
+                    alertTimers[slot] = 0f;
                 alertTexts[slot].gameObject.SetActive(true);
+                alertTexts[slot].color = Color.white;
                 StatusBarScreen.ApplyFontForText(alertTexts[slot], alertLabel);
                 alertTexts[slot].text = alertLabel;
                 activeAlertTypes[slot] = alert;
-                alertTimers[slot] = 0f;
 
                 if (alert == AlertType.Overjoyed)
                     overjoyedSlot = slot;
@@ -239,11 +249,13 @@ namespace DuplicantStatusBar.UI
                     foreach (var reg in active)
                     {
                         if (slot >= MAX_ALERT_SLOTS) break;
-                        var hx = ColorUtility.ToHtmlStringRGB(reg.BaseColor);
-                        string customLabel = $"<color=#{hx}>{reg.DisplayName}</color>";
+                        string customLabel = reg.DisplayName;
                         alertTexts[slot].gameObject.SetActive(true);
                         StatusBarScreen.ApplyFontForText(alertTexts[slot], customLabel);
                         alertTexts[slot].text = customLabel;
+                        alertTexts[slot].color = reg.BaseColor;
+                        alertTexts[slot].fontMaterial.SetColor(TMPro.ShaderUtilities.ID_GlowColor, reg.BaseColor);
+                        alertTexts[slot].fontMaterial.SetFloat(TMPro.ShaderUtilities.ID_GlowPower, 0.4f);
                         activeAlertTypes[slot] = AlertType.None;
                         alertTimers[slot] = 0f;
                         slot++;
@@ -316,6 +328,8 @@ namespace DuplicantStatusBar.UI
 
         public static void Hide()
         {
+            activeAnchor = null;
+            activeIdentity = null;
             if (tooltipGO != null)
                 tooltipGO.SetActive(false);
             if (driverComponent != null)
@@ -331,6 +345,7 @@ namespace DuplicantStatusBar.UI
 
         public static void Cleanup()
         {
+            Hide();
             if (alertTexts != null)
             {
                 for (int i = 0; i < MAX_ALERT_SLOTS; i++)
@@ -350,6 +365,17 @@ namespace DuplicantStatusBar.UI
             alertTimers = null;
         }
 
+        internal static void Refresh(DupeSnapshot snap, RectTransform anchor)
+        {
+            if (tooltipGO != null && tooltipGO.activeSelf && activeAnchor == anchor)
+                Show(snap, anchor);
+        }
+
+        internal static void HideFor(RectTransform anchor)
+        {
+            if (activeAnchor == anchor) Hide();
+        }
+
         internal static void AnimateTexts()
         {
             if (activeAlertCount == 0 || alertTexts == null) return;
@@ -362,6 +388,9 @@ namespace DuplicantStatusBar.UI
             {
                 alertTimers[slot] += dt;
                 var tmp = alertTexts[slot];
+
+                // Custom labels use their registered color, not the None effect.
+                if (activeAlertTypes[slot] == AlertType.None) continue;
 
                 if (slot == overjoyedSlot)
                     AnimateRainbowSlot(tmp);

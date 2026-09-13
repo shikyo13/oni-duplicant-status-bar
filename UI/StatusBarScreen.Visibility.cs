@@ -111,6 +111,7 @@ namespace DuplicantStatusBar.UI
             else
                 UpdateGridLayout(lastDupeCount);
             collapseLabel.text = isCollapsed ? "+" : "\u2212";
+            ApplyPanelSizeConstraints(showContent);
             SaveState();
             API.Internal.AlertRegistry.FireBarVisibilityChanged(!isCollapsed);
         }

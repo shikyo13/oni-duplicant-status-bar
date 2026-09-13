@@ -148,6 +148,10 @@ msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.STUCK"
 msgid "Stuck"
 msgstr "Atascado"
 
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.BEDUNREACHABLE"
+msgid "Cannot reach assigned bed"
+msgstr "No puede llegar a la cama asignada"
+
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.IDLE"
 msgid "Idle"
 msgstr "Inactivo"
@@ -383,8 +387,8 @@ msgid "Stuck Alert"
 msgstr "Alerta de Atascado"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTSTUCK.DESC"
-msgid "Show badge when dupe cannot reach the printing pod."
-msgstr "Mostrar insignia cuando el duplicante no puede llegar a la cápsula de impresión."
+msgid "Show a badge when a dupe is trapped or cannot reach their assigned bed on the current asteroid for 2 seconds of simulation time. Bed access is checked during all activities. Rocket interiors are excluded."
+msgstr "Mostrar una insignia cuando un duplicante esté atrapado o no pueda llegar a su cama asignada en el asteroide actual durante 2 segundos de simulación. El acceso a la cama se comprueba durante todas las actividades. Se excluyen los interiores de los cohetes."
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTIDLE.NAME"
 msgid "Idle Alert"

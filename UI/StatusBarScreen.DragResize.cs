@@ -55,8 +55,10 @@ namespace DuplicantStatusBar.UI
             {
                 startY = e.position.y;
                 startX = e.position.x;
-                startBarWidthPx = screen.barWidthPx;
-                startBarHeightPx = screen.barHeightPx;
+                // Start from the visible corner, not a saved constraint or a
+                // content size that changes as portraits reflow during the drag.
+                startBarWidthPx = screen.barPanel.rect.width;
+                startBarHeightPx = screen.barPanel.rect.height;
                 xActivated = false;
                 yActivated = false;
                 screen.isDraggingResize = true;
@@ -83,18 +85,16 @@ namespace DuplicantStatusBar.UI
                 if (!xActivated && Mathf.Abs(deltaX) > DEAD_ZONE) xActivated = true;
                 if (!yActivated && Mathf.Abs(deltaY) > DEAD_ZONE) yActivated = true;
 
-                float minW = MIN_CARD_SIZE + 10 + 8;
+                float minW = MIN_CARD_SIZE + 10 + 8 + 12; // one card plus scrollbar
                 float maxW = Mathf.Max(minW, canvasW - panelLeft);
-                float minH = MIN_CARD_SIZE + 22 + 8;
+                float minH = MIN_CARD_SIZE + 22 + 8 + (screen.headerRT != null ? screen.headerRT.rect.height : 20f);
                 float maxH = Mathf.Max(minH, canvasH - panelTop);
 
                 // Only update activated axes; preserve current value (may be -1) otherwise
                 float newW, newH;
                 if (xActivated)
                 {
-                    float baseW = startBarWidthPx > 0
-                        ? startBarWidthPx : screen.GetCurrentBoxWidth();
-                    newW = Mathf.Clamp(baseW + deltaX, minW, maxW);
+                    newW = Mathf.Clamp(startBarWidthPx + deltaX, minW, maxW);
                 }
                 else
                 {
@@ -103,9 +103,7 @@ namespace DuplicantStatusBar.UI
 
                 if (yActivated)
                 {
-                    float baseH = startBarHeightPx > 0
-                        ? startBarHeightPx : screen.GetCurrentBoxHeight();
-                    newH = Mathf.Clamp(baseH + deltaY, minH, maxH);
+                    newH = Mathf.Clamp(startBarHeightPx + deltaY, minH, maxH);
                 }
                 else
                 {
@@ -127,25 +125,37 @@ namespace DuplicantStatusBar.UI
                     screen.scrollViewLayout.preferredWidth = cW;
                     screen.scrollViewLayout.preferredHeight = Mathf.Max(0, cH);
 
-                    float headerH = screen.headerRT != null ? screen.headerRT.rect.height : 20f;
-                    screen.barPanel.sizeDelta = new Vector2(cW, cH + headerH);
                 }
+
+                // The grip follows the outer panel. Keep it at the pointer's
+                // original grab offset instead of snapping it to whole cards.
+                // Freeze the untouched axis visually while retaining its auto mode.
+                screen.barPanel.sizeDelta = new Vector2(
+                    xActivated ? newW : startBarWidthPx,
+                    yActivated ? newH : startBarHeightPx);
             }
 
             public void OnPointerUp(PointerEventData e)
             {
                 screen.isDraggingResize = false;
-                if (screen.panelFitter != null)
-                {
-                    screen.panelFitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-                    screen.panelFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-                }
+                screen.ApplyPanelSizeConstraints(!screen.isCollapsed && screen.lastDupeCount > 0);
                 screen.ClampPanelPosition();
                 screen.StoreCurrentWorldBoxSize();
                 PlayerPrefs.SetFloat(PW, screen.barWidthPx);
                 PlayerPrefs.SetFloat(PH, screen.barHeightPx);
                 PlayerPrefs.Save();
             }
+        }
+
+        internal void ApplyPanelSizeConstraints(bool hasContent)
+        {
+            if (isDraggingResize || panelFitter == null || barPanel == null) return;
+            bool fixedWidth = hasContent && barWidthPx > 0;
+            bool fixedHeight = hasContent && barHeightPx > 0;
+            panelFitter.horizontalFit = fixedWidth ? ContentSizeFitter.FitMode.Unconstrained : ContentSizeFitter.FitMode.PreferredSize;
+            panelFitter.verticalFit = fixedHeight ? ContentSizeFitter.FitMode.Unconstrained : ContentSizeFitter.FitMode.PreferredSize;
+            barPanel.sizeDelta = new Vector2(fixedWidth ? barWidthPx : barPanel.sizeDelta.x,
+                fixedHeight ? barHeightPx : barPanel.sizeDelta.y);
         }
 
         private void ClampPanelPosition()

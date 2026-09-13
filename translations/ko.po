@@ -148,6 +148,10 @@ msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.STUCK"
 msgid "Stuck"
 msgstr "고립"
 
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.BEDUNREACHABLE"
+msgid "Cannot reach assigned bed"
+msgstr "지정된 침대에 도달할 수 없음"
+
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.IDLE"
 msgid "Idle"
 msgstr "대기 중"
@@ -383,8 +387,8 @@ msgid "Stuck Alert"
 msgstr "고립 경고"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTSTUCK.DESC"
-msgid "Show badge when dupe cannot reach the printing pod."
-msgstr "복제인이 인쇄 포드에 도달할 수 없을 때 배지를 표시합니다."
+msgid "Show a badge when a dupe is trapped or cannot reach their assigned bed on the current asteroid for 2 seconds of simulation time. Bed access is checked during all activities. Rocket interiors are excluded."
+msgstr "복제체가 갇혔거나 현재 소행성에서 지정된 침대에 시뮬레이션 시간으로 2초 동안 도달할 수 없으면 배지를 표시합니다. 모든 활동 중에 침대 접근 가능 여부를 확인합니다. 로켓 내부는 제외됩니다."
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTIDLE.NAME"
 msgid "Idle Alert"
