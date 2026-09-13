@@ -16,3 +16,11 @@ AGENTS.md
 CLAUDE.md
 .claude/
 .codex/
+docs/
+publishing/
+*.Tests/
+.github/
+.vscode/
+.idea/
+workshop-*
+maintenance-*
