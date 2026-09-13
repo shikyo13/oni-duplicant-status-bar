@@ -1,0 +1,8 @@
+* text=auto
+*.cs text eol=lf
+*.csproj text eol=lf
+*.targets text eol=lf
+*.yaml text eol=lf
+*.po text eol=lf
+*.png binary
+*.bytes binary

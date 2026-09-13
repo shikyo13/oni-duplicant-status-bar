@@ -14,7 +14,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <GameManaged>D:\SteamLibrary\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed</GameManaged>
+    <GameManaged Condition="'$(GameManaged)' == ''">$(ONI_MANAGED)</GameManaged>
   </PropertyGroup>
 
   <ItemGroup>
@@ -84,6 +84,4 @@
     </ItemGroup>
     <Delete Files="@(SystemShims)" />
   </Target>
-
-  <!-- Deploy to dev mods folder (crash-immune during development) -->
 </Project>
