@@ -42,7 +42,7 @@ namespace DuplicantStatusBar.UI
             {
                 // BOX MODE: derive card size from bounding box
                 float headerH = headerRT != null ? headerRT.rect.height : 20f;
-                DeriveLayout(barWidthPx, barHeightPx - headerH, dupeCount,
+                DeriveLayout(barWidthPx, barHeightPx - headerH, dupeCount, opts.MaxDupesPerRow,
                     out size, out cols, out needsScroll, out flowVertical);
                 cols = ApplyColumnLimit(cols, dupeCount, opts);
             }
@@ -147,6 +147,8 @@ namespace DuplicantStatusBar.UI
             scrollViewLayout.preferredHeight = Mathf.Max(0, viewH);
             scrollViewLayout.preferredWidth = viewW;
             scrollRect.vertical = needsScroll;
+            if (scrollRect.viewport != null)
+                scrollRect.viewport.offsetMax = new Vector2(needsScroll ? -12f : 0f, 0f);
             SetActiveIfChanged(scrollbarGO, needsScroll);
 
             // Filter button: full text -> compact arrow -> hidden
@@ -282,11 +284,11 @@ namespace DuplicantStatusBar.UI
             return Mathf.Max(minWidth, canvasW * percent / 100f);
         }
 
-        private static void DeriveLayout(float W, float H, int N,
+        private static void DeriveLayout(float W, float H, int N, int maximumColumns,
             out int size, out int cols, out bool needsScroll, out bool flowVertical)
         {
             BoxLayoutCalculator.Calculate(W, H, N, MIN_CARD_SIZE,
-                out size, out cols, out needsScroll, out flowVertical);
+                out size, out cols, out needsScroll, out flowVertical, maximumColumns);
         }
 
         internal void ComputeContentPreferredSizes(float constraintW, float constraintH,
@@ -312,7 +314,7 @@ namespace DuplicantStatusBar.UI
             if (wCon && hCon)
             {
                 // Box mode
-                DeriveLayout(constraintW, constraintH - headerH, N,
+                DeriveLayout(constraintW, constraintH - headerH, N, opts.MaxDupesPerRow,
                     out sz, out c, out scroll, out _);
                 c = ApplyColumnLimit(c, N, opts);
             }

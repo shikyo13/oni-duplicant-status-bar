@@ -227,6 +227,7 @@ namespace DuplicantStatusBar.UI
             contentRT.anchorMin = new Vector2(0f, 1f);
             contentRT.anchorMax = new Vector2(1f, 1f);
             contentRT.pivot = new Vector2(0.5f, 1f);
+            contentRT.sizeDelta = Vector2.zero;
 
             grid = contentArea.AddComponent<GridLayoutGroup>();
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
