@@ -9,6 +9,15 @@ namespace DuplicantStatusBar.UI
     {
         private static readonly Sprite[] icons = new Sprite[(int)AlertType.LowBodyTemperature + 1];
 
+        // These portrait markers are independent of the warning priority slots.
+        private static Sprite suit;
+        internal static Sprite Suit => suit != null ? suit :
+            suit = Make("..#####..", ".#######.", ".##...##.", "##.....##", "##.....##", ".#######.", "..#####..", ".##...##.", "####.####");
+
+        private static Sprite skill;
+        internal static Sprite Skill => skill != null ? skill :
+            skill = Make("....#....", "....#....", "...###...", "#########", ".#######.", "..#####..", "..##.##..", ".##...##.", ".#.....#.");
+
         internal static Sprite Get(AlertType type)
         {
             int i = (int)type;

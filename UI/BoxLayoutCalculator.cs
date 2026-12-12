@@ -18,6 +18,15 @@ namespace DuplicantStatusBar.UI
             return Math.Min(diameter, (cardSize + 4f - gap * (count - 1)) / count);
         }
 
+        internal const float SkillBadgeAspect = 1.8f;
+
+        internal static float StatusBadgeHeight(int cardSize, bool both)
+        {
+            float height = Math.Min(22f, 9f + (cardSize - 20) * 0.12f);
+            // Keep a one-unit inset at each edge and three units between markers.
+            return both ? Math.Min(height, (cardSize - 5f) / (SkillBadgeAspect + 1f)) : height;
+        }
+
         internal static int TopPadding(int size) =>
             Math.Max(4, (int)Math.Ceiling(Math.Max(9f, (size + 4) * 0.28f) * 0.35f));
 

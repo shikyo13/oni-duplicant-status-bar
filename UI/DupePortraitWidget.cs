@@ -17,9 +17,6 @@ namespace DuplicantStatusBar.UI
         private TextMeshProUGUI initialText;
         private Image damageOverlay;
         private const int MAX_BADGES = 3;
-        private const float ALERT_BADGE_MIN_SIZE = 9f;
-        private const float ALERT_BADGE_MAX_SIZE = 22f;
-        private const float ALERT_BADGE_GROWTH_RATE = 0.55f;
         private Image[] badgeImages = new Image[MAX_BADGES];
         private TextMeshProUGUI[] badgeSymbols = new TextMeshProUGUI[MAX_BADGES];
         private readonly Image[] badgeIcons = new Image[MAX_BADGES];
@@ -28,7 +25,7 @@ namespace DuplicantStatusBar.UI
         private Image skillPointBadge;
         private TextMeshProUGUI skillPointText;
         private Image equipmentBadge;
-        private TextMeshProUGUI equipmentBadgeText;
+        private int displayedSkillPoints;
         private TextMeshProUGUI nameLabel;
         private LayoutElement rootLayout;
         private LayoutElement cardLayout;
@@ -205,15 +202,25 @@ namespace DuplicantStatusBar.UI
             }
 
             skillPointBadge = AddImage(cardGO.transform, "SkillPointBadge");
-            skillPointBadge.sprite = Circle;
-            skillPointBadge.type = Image.Type.Simple;
+            skillPointBadge.sprite = RoundedRect;
+            skillPointBadge.type = Image.Type.Sliced;
             skillPointBadge.color = ColorUtil.Hex(ColorUtil.Gold);
             skillPointBadge.raycastTarget = false;
             var sprt = skillPointBadge.rectTransform;
             sprt.anchorMin = new Vector2(0f, 0f);
             sprt.anchorMax = new Vector2(0f, 0f);
-            sprt.pivot = new Vector2(0.5f, 0.5f);
+            sprt.pivot = Vector2.zero;
             skillPointBadge.gameObject.SetActive(false);
+
+            var star = AddImage(skillPointBadge.transform, "SkillIcon");
+            star.sprite = AlertIcons.Skill;
+            star.color = ColorUtil.DarkBase;
+            star.raycastTarget = false;
+            star.preserveAspect = true;
+            var starRT = star.rectTransform;
+            starRT.anchorMin = new Vector2(0.07f, 0.14f);
+            starRT.anchorMax = new Vector2(0.47f, 0.86f);
+            starRT.offsetMin = starRT.offsetMax = Vector2.zero;
 
             skillPointText = AddText(skillPointBadge.transform, "Count");
             skillPointText.fontSize = 7f;
@@ -222,7 +229,11 @@ namespace DuplicantStatusBar.UI
             skillPointText.fontStyle = FontStyles.Bold;
             skillPointText.raycastTarget = false;
             if (StatusBarScreen.GameFont != null) skillPointText.font = StatusBarScreen.GameFont;
-            Stretch(skillPointText.rectTransform);
+            skillPointText.textWrappingMode = TextWrappingModes.NoWrap;
+            var countRT = skillPointText.rectTransform;
+            countRT.anchorMin = new Vector2(0.46f, 0f);
+            countRT.anchorMax = new Vector2(0.95f, 1f);
+            countRT.offsetMin = countRT.offsetMax = Vector2.zero;
 
             equipmentBadge = AddImage(cardGO.transform, "EquipmentBadge");
             equipmentBadge.sprite = Circle;
@@ -232,18 +243,14 @@ namespace DuplicantStatusBar.UI
             var ebrt = equipmentBadge.rectTransform;
             ebrt.anchorMin = new Vector2(1f, 0f);
             ebrt.anchorMax = new Vector2(1f, 0f);
-            ebrt.pivot = new Vector2(0.5f, 0.5f);
+            ebrt.pivot = new Vector2(1f, 0f);
             equipmentBadge.gameObject.SetActive(false);
 
-            equipmentBadgeText = AddText(equipmentBadge.transform, "Sym");
-            equipmentBadgeText.text = "S";
-            equipmentBadgeText.fontSize = 7f;
-            equipmentBadgeText.color = ColorUtil.DarkBase;
-            equipmentBadgeText.alignment = TextAlignmentOptions.Center;
-            equipmentBadgeText.fontStyle = FontStyles.Bold;
-            equipmentBadgeText.raycastTarget = false;
-            if (StatusBarScreen.GameFont != null) equipmentBadgeText.font = StatusBarScreen.GameFont;
-            Stretch(equipmentBadgeText.rectTransform);
+            var helmet = AddImage(equipmentBadge.transform, "SuitIcon");
+            helmet.sprite = AlertIcons.Suit;
+            helmet.color = ColorUtil.DarkBase;
+            helmet.raycastTarget = false;
+            Stretch(helmet.rectTransform, -2f);
 
             // ── Name label (below card) ───────────────────
             nameLabel = AddLocText(transform, "Name");
@@ -387,8 +394,9 @@ namespace DuplicantStatusBar.UI
             }
 
             float hp = Mathf.Clamp01(snapshot.HealthPercent / 100f);
-            SetActiveIfChanged(damageOverlay.gameObject, hp < 0.995f);
-            if (hp < 0.995f)
+            bool injured = hp < 0.995f;
+            SetActiveIfChanged(damageOverlay.gameObject, injured);
+            if (injured)
             {
                 healthFill.rectTransform.anchorMax = new Vector2(hp, 1f);
                 healthFill.color = HealthColor(hp);
@@ -402,8 +410,7 @@ namespace DuplicantStatusBar.UI
 
             // Multi-badge with per-alert hysteresis
             UpdateBadges(snapshot.AlertMask, snapshot.CustomAlerts, cardSz);
-            UpdateSkillPointBadge(snapshot.AvailableSkillPoints, cardSz);
-            UpdateEquipmentBadge(snapshot, cardSz);
+            UpdateStatusBadges(snapshot, cardSz, injured);
 
             // Resize
             rootLayout.preferredWidth = totalW;
@@ -428,45 +435,38 @@ namespace DuplicantStatusBar.UI
             DupeTooltip.Refresh(snapshot, transform as RectTransform);
         }
 
-        private void UpdateSkillPointBadge(int points, int cardSz)
+        private void UpdateStatusBadges(DupeSnapshot snapshot, int cardSz, bool injured)
         {
-            bool show = StatusBarOptions.Instance.ShowSkillPointBadges && points > 0
-                && cardSz >= (visibleBadges > 0 ? 32 : 26);
-            SetActiveIfChanged(skillPointBadge.gameObject, show);
-            if (!show) return;
+            var options = StatusBarOptions.Instance;
+            int points = snapshot.AvailableSkillPoints;
+            bool showPoints = options.ShowSkillPointBadges && points > 0 &&
+                cardSz >= (visibleBadges > 0 ? 32 : 26);
+            bool showSuit = options.ShowSuitEquipmentBadge && snapshot.HasEquippedSuit && cardSz >= 26;
+            SetActiveIfChanged(skillPointBadge.gameObject, showPoints);
+            SetActiveIfChanged(equipmentBadge.gameObject, showSuit);
+            if (!showPoints && !showSuit) return;
 
-            string text = points > 99 ? "99+" : points.ToString();
-            if (skillPointText.text != text)
-                skillPointText.text = text;
+            float height = BoxLayoutCalculator.StatusBadgeHeight(cardSz, showPoints && showSuit);
+            float bottom = injured ? 6f : 1f; // Health strip occupies y = 2..5.
+            if (showSuit)
+            {
+                var suit = equipmentBadge.rectTransform;
+                suit.sizeDelta = new Vector2(height, height);
+                suit.anchoredPosition = new Vector2(-1f, bottom);
+            }
+            if (!showPoints) return;
 
-            float badgeSize = Mathf.Clamp(
-                ALERT_BADGE_MIN_SIZE + Mathf.Max(0f, cardSz - 20f) * 0.22f * ALERT_BADGE_GROWTH_RATE,
-                ALERT_BADGE_MIN_SIZE, ALERT_BADGE_MAX_SIZE);
-            var rt = skillPointBadge.rectTransform;
-            rt.sizeDelta = new Vector2(badgeSize, badgeSize);
-            rt.anchoredPosition = new Vector2(badgeSize * 0.58f, badgeSize * 0.58f);
-
-            float scale = text.Length <= 1 ? 0.62f : text.Length == 2 ? 0.48f : 0.34f;
-            skillPointText.fontSize = Mathf.Max(6f, badgeSize * scale);
-        }
-
-        private void UpdateEquipmentBadge(DupeSnapshot snapshot, int cardSz)
-        {
-            bool show = StatusBarOptions.Instance.ShowSuitEquipmentBadge && snapshot.HasEquippedSuit
-                && cardSz >= 26;
-            SetActiveIfChanged(equipmentBadge.gameObject, show);
-            if (!show) return;
-
-            if (equipmentBadgeText.text != "S")
-                equipmentBadgeText.text = "S";
-
-            float badgeSize = Mathf.Clamp(
-                ALERT_BADGE_MIN_SIZE + Mathf.Max(0f, cardSz - 20f) * 0.20f * ALERT_BADGE_GROWTH_RATE,
-                ALERT_BADGE_MIN_SIZE, ALERT_BADGE_MAX_SIZE);
-            var rt = equipmentBadge.rectTransform;
-            rt.sizeDelta = new Vector2(badgeSize, badgeSize);
-            rt.anchoredPosition = new Vector2(-badgeSize * 0.58f, badgeSize * 0.58f);
-            equipmentBadgeText.fontSize = Mathf.Max(6f, badgeSize * 0.58f);
+            var skill = skillPointBadge.rectTransform;
+            skill.sizeDelta = new Vector2(height * BoxLayoutCalculator.SkillBadgeAspect, height);
+            skill.anchoredPosition = new Vector2(1f, bottom);
+            int count = Mathf.Min(100, points);
+            if (count != displayedSkillPoints)
+            {
+                skillPointText.text = count == 100 ? "99+" : count.ToString();
+                displayedSkillPoints = count;
+            }
+            float fontScale = count < 10 ? 0.68f : count < 100 ? 0.58f : 0.42f;
+            skillPointText.fontSize = Mathf.Max(count < 100 ? 6f : 4.5f, height * fontScale);
         }
 
         private void DestroyPortraitSprite()
