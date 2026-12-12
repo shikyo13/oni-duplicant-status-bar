@@ -89,7 +89,7 @@ namespace DuplicantStatusBar.UI
                 int size = box ? MIN_CARD_SIZE : screen.ConfiguredPortraitSize;
                 float minW = BoxLayoutCalculator.MinimumWidth(size, box || screen.SingleColumnScrolls);
                 float maxW = Mathf.Max(minW, canvasW - panelLeft);
-                float minH = BoxLayoutCalculator.MinimumHeight(size, screen.HeaderHeight);
+                float minH = BoxLayoutCalculator.MinimumHeight(size, BoxLayoutCalculator.HeaderRowHeight);
                 float maxH = Mathf.Max(minH, canvasH - panelTop);
 
                 // Only update activated axes; preserve current value (may be -1) otherwise

@@ -4,6 +4,8 @@ namespace DuplicantStatusBar.UI
 {
     internal static class BoxLayoutCalculator
     {
+        internal const int HeaderRowHeight = 20;
+
         internal static int BadgeLimit(int cardSize) => cardSize < 30 ? 2 : 3;
 
         // The card has three units of unused cell width on each side.

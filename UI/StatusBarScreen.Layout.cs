@@ -16,8 +16,12 @@ namespace DuplicantStatusBar.UI
                 LayoutRebuilder.MarkLayoutForRebuild(barPanel);
         }
 
-        private float HeaderHeight => headerRT != null && headerRT.rect.height > 0
-            ? headerRT.rect.height : 20f;
+        // Use the target height during a layout change. The rect still has the
+        // previous size until the canvas finishes arranging the header.
+        private const int FilterRowHeight = 18;
+        private bool stackedHeader;
+        private float titleWidth;
+        private float HeaderHeight => BoxLayoutCalculator.HeaderRowHeight + (stackedHeader ? FilterRowHeight : 0);
         private int ConfiguredPortraitSize => Mathf.Clamp(StatusBarOptions.Instance.PortraitSize, MIN_CARD_SIZE, 96);
         private int ColumnLimit => Vertical ? 1 : StatusBarOptions.Instance.MaxDupesPerRow;
         private bool SingleColumnScrolls => lastDupeCount > AutoRowLimit();
@@ -47,7 +51,8 @@ namespace DuplicantStatusBar.UI
             if (barWidthPx > 0)
                 barWidthPx = Mathf.Max(barWidthPx, BoxLayoutCalculator.MinimumWidth(minimum, box || SingleColumnScrolls));
             if (barHeightPx > 0)
-                barHeightPx = Mathf.Max(barHeightPx, BoxLayoutCalculator.MinimumHeight(minimum, HeaderHeight));
+                barHeightPx = Mathf.Max(barHeightPx, BoxLayoutCalculator.MinimumHeight(minimum, BoxLayoutCalculator.HeaderRowHeight));
+            UpdateHeaderRows(dupeCount, minimum);
             ApplyPanelSizeConstraints(!isCollapsed);
             if (scrollViewGO != null)
                 SetActiveIfChanged(scrollViewGO, !isCollapsed);
@@ -193,8 +198,12 @@ namespace DuplicantStatusBar.UI
                 SetActiveIfChanged(scrollbarGO, false);
             if (scrollViewGO != null)
                 SetActiveIfChanged(scrollViewGO, false);
+            stackedHeader = false;
             if (keepFilterAvailable && !isCollapsed)
+            {
+                UpdateFilterLabel();
                 UpdateFilterButton(float.PositiveInfinity);
+            }
             else
                 HideFilterButton();
             MarkBarLayoutForRebuild();
@@ -203,41 +212,79 @@ namespace DuplicantStatusBar.UI
         private int lastFilterCount = -1;
         private string fullFilterText;
         private string compactFilterText;
+        private string compactTitle;
 
-        private void UpdateFilterButton(float width)
+        private void UpdateFilterLabel()
         {
-            if (filterBtnGO == null) return;
             int count = SortFilterPopup.ActiveFilterCount;
             if (lastFilterCount != count)
             {
                 lastFilterCount = count;
+                if (compactTitle == null) compactTitle = "▼" + (string)DSB.UI.HEADER;
                 fullFilterText = (string)DSB.UI.POPUP_SORTFILTER + (count > 0 ? $" ({count})" : "");
                 compactFilterText = count > 0 ? $"▼{count}" : "▼";
                 filterFullWidth = MeasureFilterWidth(fullFilterText);
                 filterTMP.color = count > 0 ? ColorUtil.Hex(ColorUtil.Gold) : Color.white;
             }
+        }
 
-            float titleWidth = gripLE.preferredWidth;
-            bool full = width >= filterFullWidth + titleWidth + 34f;
-            bool title = full || width >= titleWidth + 58f;
-            // Reserve both controls even in a 46-unit box. The free space
-            // between the buttons is still a draggable part of the header.
-            float left = title ? 6f : 2f;
-            float buttonWidth = full ? filterFullWidth : 22f;
+        private void UpdateHeaderRows(int dupeCount, int minimum)
+        {
+            UpdateFilterLabel();
+            // A sidebar has a dedicated Sort/Filter row. Leave enough height for
+            // a complete card when the user deliberately makes a short box.
+            bool narrow = barWidthPx > 0 ? barWidthPx < filterFullWidth + titleWidth + 34f
+                : ColumnLimit == 1 || dupeCount == 1;
+            bool fits = barHeightPx <= 0 || barHeightPx >=
+                BoxLayoutCalculator.MinimumHeight(minimum, BoxLayoutCalculator.HeaderRowHeight + FilterRowHeight);
+            stackedHeader = !isCollapsed && narrow && fits;
+        }
+
+        private void UpdateFilterButton(float width)
+        {
+            if (filterBtnGO == null) return;
+            bool full = !stackedHeader && width >= filterFullWidth + titleWidth + 34f;
+            bool tiny = !stackedHeader && width < 60f;
+            int inset = full ? 6 : tiny ? 1 : 2;
+            float buttonWidth;
+            if (stackedHeader) buttonWidth = width - 2 * inset;
+            else if (full) buttonWidth = filterFullWidth;
+            else if (tiny) buttonWidth = width - 20f;
+            else buttonWidth = lastFilterCount > 0 ? 22f : 14f;
+            int padLeft = stackedHeader ? inset : Mathf.CeilToInt(inset + buttonWidth + 2f);
+            int padRight = inset;
             SetActiveIfChanged(filterBtnGO, true);
-            SetActiveIfChanged(gripLE.gameObject, title);
-            string text = full ? fullFilterText : compactFilterText;
+            SetActiveIfChanged(gripLE.gameObject, !tiny);
+            gripLE.preferredWidth = Mathf.Min(titleWidth, Mathf.Max(0f, width - padLeft - padRight - 20f));
+
+            // TMP auto-sizes translated labels. Preserve the count if even the
+            // minimum font would truncate it on an exceptionally narrow panel.
+            string text = full || (stackedHeader && (lastFilterCount == 0 ||
+                (filterFullWidth - 8f) * 8f / 13f <= buttonWidth)) ? fullFilterText : compactFilterText;
+            // In a box too short for a second row the title doubles as the menu.
+            if (tiny && lastFilterCount == 0) text = compactTitle;
+            float minimumFont = tiny ? 7f : 8f;
+            if (filterTMP.fontSizeMin != minimumFont) filterTMP.fontSizeMin = minimumFont;
             if (filterTMP.text != text) filterTMP.text = text;
+            var alignment = stackedHeader ? TMPro.TextAlignmentOptions.Center : TMPro.TextAlignmentOptions.MidlineLeft;
+            if (filterTMP.alignment != alignment) filterTMP.alignment = alignment;
             var rt = (RectTransform)filterBtnGO.transform;
-            rt.anchoredPosition = new Vector2(left, 0f);
-            rt.sizeDelta = new Vector2(buttonWidth, 0f);
-            SetHeaderPadding(Mathf.CeilToInt(left + buttonWidth + 2f), title ? 6 : 2);
+            var anchor = stackedHeader ? Vector2.zero : new Vector2(0f, 1f);
+            if (rt.anchorMax != anchor) rt.anchorMax = anchor;
+            rt.anchoredPosition = new Vector2(inset, stackedHeader ? FilterRowHeight * 0.5f + 1f : 0f);
+            rt.sizeDelta = new Vector2(buttonWidth, stackedHeader ? FilterRowHeight : 0f);
+            SetHeaderPadding(padLeft, padRight);
         }
 
         private void HideFilterButton()
         {
             if (filterBtnGO != null) SetActiveIfChanged(filterBtnGO, false);
-            if (gripLE != null) SetActiveIfChanged(gripLE.gameObject, true);
+            stackedHeader = false;
+            if (gripLE != null)
+            {
+                gripLE.preferredWidth = titleWidth;
+                SetActiveIfChanged(gripLE.gameObject, true);
+            }
             SetHeaderPadding(6, 6);
         }
 
@@ -245,8 +292,9 @@ namespace DuplicantStatusBar.UI
         {
             if (headerHLG == null) return;
             var pad = headerHLG.padding;
-            if (left != pad.left || right != pad.right)
-                headerHLG.padding = new RectOffset(left, right, pad.top, pad.bottom);
+            int bottom = 3 + (stackedHeader ? FilterRowHeight : 0);
+            if (pad.left != left || pad.right != right || pad.bottom != bottom)
+                headerHLG.padding = new RectOffset(left, right, pad.top, bottom);
         }
 
         private int ApplyColumnLimit(int cols, int dupeCount)

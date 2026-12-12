@@ -144,6 +144,7 @@ namespace DuplicantStatusBar.UI
             filterTMP.enableAutoSizing = true;
             filterTMP.fontSizeMin = 8;
             filterTMP.fontSizeMax = 13;
+            filterTMP.overflowMode = TMPro.TextOverflowModes.Ellipsis;
             filterTMP.color = Color.white;
             filterTMP.alignment = TMPro.TextAlignmentOptions.MidlineLeft;
             filterTMP.raycastTarget = false;
@@ -165,6 +166,9 @@ namespace DuplicantStatusBar.UI
             ApplyFontForText(gripTMP, headerText);
             gripTMP.text = headerText;
             gripTMP.fontSize = 13;
+            gripTMP.enableAutoSizing = true;
+            gripTMP.fontSizeMin = 8;
+            gripTMP.fontSizeMax = 13;
             gripTMP.color = Color.white;
             gripTMP.alignment = TMPro.TextAlignmentOptions.MidlineLeft;
             gripTMP.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
@@ -172,7 +176,8 @@ namespace DuplicantStatusBar.UI
             gripTMP.raycastTarget = false;
             gripLE = grip.AddComponent<LayoutElement>();
             float titleW = gripTMP.GetPreferredValues((string)DSB.UI.HEADER).x;
-            gripLE.preferredWidth = Mathf.Max(40f, Mathf.Ceil(titleW + 4f));
+            titleWidth = Mathf.Max(40f, Mathf.Ceil(titleW + 4f));
+            gripLE.preferredWidth = titleWidth;
             gripLE.preferredHeight = 14;
 
             // Collapse / expand button
