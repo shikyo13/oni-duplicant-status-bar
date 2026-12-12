@@ -192,12 +192,21 @@ namespace DuplicantStatusBar.UI
                 sym.fontStyle = FontStyles.Bold;
                 sym.raycastTarget = false;
                 if (StatusBarScreen.GameFont != null) sym.font = StatusBarScreen.GameFont;
-                Stretch(sym.rectTransform);
+                // Limit custom symbols to a centered square inside the circle.
+                sym.richText = false;
+                sym.textWrappingMode = TextWrappingModes.NoWrap;
+                sym.enableAutoSizing = true;
+                sym.fontSizeMin = 1f;
+                sym.overflowMode = TextOverflowModes.Truncate;
+                var symRT = sym.rectTransform;
+                symRT.anchorMin = new Vector2(0.20f, 0.20f);
+                symRT.anchorMax = new Vector2(0.80f, 0.80f);
+                symRT.offsetMin = symRT.offsetMax = Vector2.zero;
                 badgeSymbols[i] = sym;
 
                 var icon = AddImage(badge.transform, "AlertIcon");
                 icon.raycastTarget = false;
-                Stretch(icon.rectTransform, -2f);
+                Stretch(icon.rectTransform);
                 badgeIcons[i] = icon;
             }
 
@@ -218,8 +227,10 @@ namespace DuplicantStatusBar.UI
             star.raycastTarget = false;
             star.preserveAspect = true;
             var starRT = star.rectTransform;
-            starRT.anchorMin = new Vector2(0.07f, 0.14f);
-            starRT.anchorMax = new Vector2(0.47f, 0.86f);
+            // Center the star in the left square of the pill, independent of the count.
+            const float inset = 0.158f;
+            starRT.anchorMin = new Vector2(inset / BoxLayoutCalculator.SkillBadgeAspect, inset);
+            starRT.anchorMax = new Vector2((1f - inset) / BoxLayoutCalculator.SkillBadgeAspect, 1f - inset);
             starRT.offsetMin = starRT.offsetMax = Vector2.zero;
 
             skillPointText = AddText(skillPointBadge.transform, "Count");
@@ -231,8 +242,8 @@ namespace DuplicantStatusBar.UI
             if (StatusBarScreen.GameFont != null) skillPointText.font = StatusBarScreen.GameFont;
             skillPointText.textWrappingMode = TextWrappingModes.NoWrap;
             var countRT = skillPointText.rectTransform;
-            countRT.anchorMin = new Vector2(0.46f, 0f);
-            countRT.anchorMax = new Vector2(0.95f, 1f);
+            countRT.anchorMin = new Vector2(0.48f, 0f);
+            countRT.anchorMax = new Vector2(0.96f, 1f);
             countRT.offsetMin = countRT.offsetMax = Vector2.zero;
 
             equipmentBadge = AddImage(cardGO.transform, "EquipmentBadge");
@@ -250,7 +261,7 @@ namespace DuplicantStatusBar.UI
             helmet.sprite = AlertIcons.Suit;
             helmet.color = ColorUtil.DarkBase;
             helmet.raycastTarget = false;
-            Stretch(helmet.rectTransform, -2f);
+            Stretch(helmet.rectTransform);
 
             // ── Name label (below card) ───────────────────
             nameLabel = AddLocText(transform, "Name");
@@ -429,7 +440,7 @@ namespace DuplicantStatusBar.UI
                     var brt = badgeImages[i].rectTransform;
                     brt.sizeDelta = new Vector2(diameter, diameter);
                     brt.anchoredPosition = new Vector2(right - i * (diameter + gap), -0.2f * diameter);
-                    badgeSymbols[i].fontSize = Mathf.Max(7f, diameter * 0.6f);
+                    badgeSymbols[i].fontSizeMax = diameter * 0.60f;
                 }
             }
             DupeTooltip.Refresh(snapshot, transform as RectTransform);

@@ -12,11 +12,10 @@ namespace DuplicantStatusBar.UI
         // These portrait markers are independent of the warning priority slots.
         private static Sprite suit;
         internal static Sprite Suit => suit != null ? suit :
-            suit = Make("..#####..", ".#######.", ".##...##.", "##.....##", "##.....##", ".#######.", "..#####..", ".##...##.", "####.####");
+            suit = Make("...###...", "..#####..", ".#######.", "##.....##", "##.....##", "##.....##", ".#######.", "..#...#..", "..#####..");
 
         private static Sprite skill;
-        internal static Sprite Skill => skill != null ? skill :
-            skill = Make("....#....", "....#....", "...###...", "#########", ".#######.", "..#####..", "..##.##..", ".##...##.", ".#.....#.");
+        internal static Sprite Skill => skill != null ? skill : skill = MakeStar();
 
         internal static Sprite Get(AlertType type)
         {
@@ -31,7 +30,7 @@ namespace DuplicantStatusBar.UI
             switch (type)
             {
                 case AlertType.Suffocating: // lungs
-                    return Make("....#....", "....#....", "..#.#.#..", ".##.#.##.", ".##.#.##.", "###.#.###", "###...###", "###...###", ".#.....#.");
+                    return Make("....#....", "....#....", "..#.#.#..", ".##.#.##.", "###.#.###", "###.#.###", "###...###", ".##...##.", "..#...#..");
                 case AlertType.LowHP:
                     return Make("...###...", "...###...", "...###...", "#########", "#########", "#########", "...###...", "...###...", "...###...");
                 case AlertType.Incapacitated:
@@ -45,7 +44,7 @@ namespace DuplicantStatusBar.UI
                 case AlertType.LowBodyTemperature:
                     return Make("...###...", "...#.#...", "...#.#...", "...###...", "...###...", "..#####..", ".#######.", "..#####..", "...###...");
                 case AlertType.Starving:
-                    return Make(".#.#.#.#.", ".#.#.#.#.", ".#.#.###.", ".###.###.", "..#..###.", "..#...##.", "..#...##.", "..#...##.", "..#...##.");
+                    return Make(".........", ".#.#...#.", ".#.#..##.", ".#.#.###.", ".###.###.", "..#...##.", "..#...##.", "..#...##.", ".........");
                 case AlertType.LowBattery:
                     return Make(".........", ".........", "########.", "#......#.", "#.##...##", "#......#.", "########.", ".........", ".........");
                 case AlertType.LowGearOil:
@@ -54,9 +53,9 @@ namespace DuplicantStatusBar.UI
                 case AlertType.GrindingGears:
                     return Make("...###...", ".#.###.#.", ".#######.", "###...###", "###...###", "###...###", ".#######.", ".#.###.#.", "...###...");
                 case AlertType.Diseased:
-                    return Make("...###...", "..#####..", ".#######.", ".#######.", "...###...", "..##.##..", ".##...##.", "##.....##", ".........");
+                    return Make("...###...", "..#####..", ".#######.", ".#######.", "..#####..", "...###...", "..##.##..", ".##...##.", "..#...#..");
                 case AlertType.Irradiated:
-                    return Make(".........", ".##...##.", "####.####", "###...###", "....#....", ".........", "...###...", "..#####..", "...###...");
+                    return Make("..#...#..", ".##...##.", "####.####", "###...###", "....#....", ".........", "...###...", "..#####..", "...###...");
                 case AlertType.Overstressed:
                     return Make("....###..", "...###...", "..###....", ".#######.", ".######..", "....##...", "...##....", "..##.....", "..#......");
                 case AlertType.Idle:
@@ -67,12 +66,52 @@ namespace DuplicantStatusBar.UI
 
         private static Sprite Make(params string[] rows)
         {
-            const int size = 9;
+            // The whole texture fills the badge. Two empty texels on each side
+            // leave room for the corners of the glyph and bilinear sampling.
+            const int glyph = 9, pad = 2, size = glyph + 2 * pad;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < glyph; y++)
+                for (int x = 0; x < glyph; x++)
+                    if (rows[y][x] == '#')
+                        pixels[(size - pad - 1 - y) * size + pad + x] = new Color32(255, 255, 255, 255);
+            return MakeSprite(size, pixels);
+        }
+
+        private static Sprite MakeStar()
+        {
+            // A five-point outline keeps the tips and notches distinct beside the count.
+            const int size = 32;
+            var points = new[]
+            {
+                new Vector2(16f, 1f), new Vector2(20.4f, 10.9f), new Vector2(31.2f, 12.1f),
+                new Vector2(23f, 19.5f), new Vector2(25.4f, 30.5f),
+                new Vector2(16f, 25f), new Vector2(6.6f, 30.5f), new Vector2(9f, 19.5f),
+                new Vector2(0.8f, 12.1f), new Vector2(11.6f, 10.9f)
+            };
             var pixels = new Color32[size * size];
             for (int y = 0; y < size; y++)
+            {
+                float scan = y + 0.5f;
                 for (int x = 0; x < size; x++)
-                    if (rows[y][x] == '#')
-                        pixels[(size - y - 1) * size + x] = new Color32(255, 255, 255, 255);
+                {
+                    bool inside = false;
+                    var a = points[points.Length - 1];
+                    foreach (var b in points)
+                    {
+                        if ((a.y > scan) != (b.y > scan) &&
+                            x + 0.5f < a.x + (b.x - a.x) * (scan - a.y) / (b.y - a.y))
+                            inside = !inside;
+                        a = b;
+                    }
+                    if (inside)
+                        pixels[(size - 1 - y) * size + x] = new Color32(255, 255, 255, 255);
+                }
+            }
+            return MakeSprite(size, pixels);
+        }
+
+        private static Sprite MakeSprite(int size, Color32[] pixels)
+        {
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp,
