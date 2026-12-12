@@ -117,8 +117,8 @@ msgid "Scalding"
 msgstr "熱傷"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.HYPOTHERMIA"
-msgid "Hypothermia"
-msgstr "低体温症"
+msgid "Frostbite"
+msgstr "凍傷"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.IRRADIATED"
 msgid "Irradiated"
@@ -327,12 +327,12 @@ msgid "Show badge when dupe is overheating."
 msgstr "デュプリカントが過熱している時にバッジを表示します。"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTHYPOTHERMIA.NAME"
-msgid "Hypothermia Alert"
-msgstr "低体温症アラート"
+msgid "Frostbite Alert"
+msgstr "凍傷アラート"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTHYPOTHERMIA.DESC"
-msgid "Show badge when dupe is freezing."
-msgstr "デュプリカントが凍えている時にバッジを表示します。"
+msgid "Show a badge when the environment causes frostbite."
+msgstr "周囲の寒さで凍傷を負ったときにバッジを表示します。"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTDISEASED.NAME"
 msgid "Disease Alert"
@@ -485,3 +485,79 @@ msgstr "ギア摩耗アラート"
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTGRINDINGGEARS.DESC"
 msgid "Show badge when bionic dupe has no gear oil (actively debuffed)."
 msgstr "バイオニック複製人間にギアオイルがない場合 (デバフ中) にバッジを表示します。"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT"
+msgid "Equipment:"
+msgstr "装備:"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_SUIT"
+msgid "Suit"
+msgstr "スーツ"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_OUTFIT"
+msgid "Outfit"
+msgstr "衣服"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_SHOES"
+msgid "Shoes"
+msgstr "靴"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_NONE"
+msgid "none"
+msgstr "なし"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.POPUP_VERTICAL"
+msgid "Vertical layout"
+msgstr "縦に並べる"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_MORE_ALERTS"
+msgid "+{0} more"
+msgstr "ほか{0}件"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.CATEGORIES.LAYOUT"
+msgid "Layout"
+msgstr "レイアウト"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWSUITEQUIPMENTBADGE.NAME"
+msgid "Suit Equipment Badge"
+msgstr "スーツ着用バッジ"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWSUITEQUIPMENTBADGE.DESC"
+msgid "Show a small portrait marker when a dupe is actively wearing a suit-slot item."
+msgstr "デュプリカントがスーツを着用中のとき、ポートレートにバッジを表示します。"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWEQUIPMENTTOOLTIP.NAME"
+msgid "Equipment In Tooltip"
+msgstr "ツールチップに装備を表示"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWEQUIPMENTTOOLTIP.DESC"
+msgid "Show actively equipped suit, outfit, and shoes in the dupe hover tooltip."
+msgstr "ポートレートにカーソルを合わせると、着用中のスーツ、衣服、靴を表示します。"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.DEBUGLOGGING.NAME"
+msgid "Debug Logging"
+msgstr "デバッグログ"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.DEBUGLOGGING.DESC"
+msgid "Write detailed diagnostics to dsb_debug.log (next to Player.log). Enable when troubleshooting, disable for normal play."
+msgstr "Player.log と同じフォルダーの dsb_debug.log に詳細な診断情報を書き込みます。問題の調査時のみ有効にしてください。"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.RESETPOSITION.NAME"
+msgid "Reset Bar Position & Filters"
+msgstr "バーの位置とフィルターをリセット"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.RESETPOSITION.DESC"
+msgid "Resets the bar to top-center, un-collapses it, and clears all filters. Useful if the bar is off-screen or invisible."
+msgstr "バーを展開して画面上部の中央に戻し、すべてのフィルターを解除します。バーが見えない場合に便利です。"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.LOWBODYTEMP"
+msgid "Low body temperature"
+msgstr "体温低下"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTLOWBODYTEMP.NAME"
+msgid "Low Body Temperature Alert"
+msgstr "体温低下アラート"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTLOWBODYTEMP.DESC"
+msgid "Show a badge when a duplicant needs to warm up."
+msgstr "デュプリカントが体を温める必要があるときにバッジを表示します。"

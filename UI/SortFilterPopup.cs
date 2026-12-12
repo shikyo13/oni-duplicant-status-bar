@@ -14,7 +14,7 @@ namespace DuplicantStatusBar.UI
     /// Drop-down popup for sort mode selection and per-dupe visibility filtering.
     /// Opened from the header menu button, anchored below the bar panel.
     /// </summary>
-    internal static class SortFilterPopup
+    internal static partial class SortFilterPopup
     {
         private static GameObject popupGO;
         private static GameObject blockerGO;
@@ -24,6 +24,8 @@ namespace DuplicantStatusBar.UI
 
         // Sort section state
         private static SortOrder pendingSort;
+        private static bool pendingVertical;
+        private static TextMeshProUGUI verticalLabel;
         private static readonly List<TextMeshProUGUI> sortLabels = new List<TextMeshProUGUI>();
         private static readonly SortOrder[] sortValues = (SortOrder[])Enum.GetValues(typeof(SortOrder));
 
@@ -43,12 +45,15 @@ namespace DuplicantStatusBar.UI
             = new Dictionary<string, List<string>>();
 
         // Per-dupe filter state
+        private static readonly List<int> filterIds = new List<int>();
         private static readonly List<string> filterNames = new List<string>();
         private static readonly List<bool> filterVisible = new List<bool>();
         private static readonly List<TextMeshProUGUI> filterLabels = new List<TextMeshProUGUI>();
 
-        /// <summary>Set of dupe names currently hidden. Checked by DupeStatusTracker.</summary>
-        public static readonly HashSet<string> HiddenDupes = new HashSet<string>();
+        // KPrefabID.InstanceID survives a reload and a rename. Unity instance IDs do not.
+        public static readonly HashSet<int> HiddenDupes = new HashSet<int>();
+        internal static int ActiveFilterCount => (AlertsOnly ? 1 : 0) + (StressedOnly ? 1 : 0)
+            + DupeStatusTracker.ActiveHiddenDupeCount + DupeStatusTracker.ActiveHiddenRoleCount;
 
         // Active (committed) smart filter state — read by DupeStatusTracker
         public static bool AlertsOnly { get; private set; }
@@ -62,7 +67,9 @@ namespace DuplicantStatusBar.UI
 
         public static void Init(Transform canvasRoot)
         {
-            LoadHiddenDupes();
+            HiddenDupes.Clear();
+            colony = null;
+            EnsureColonyFilters();
             LoadSmartFilters();
             Core.DSBLog.Log("Filter", $"Loaded state — alertsOnly={AlertsOnly}" +
                 $" stressedOnly={StressedOnly}" +
@@ -128,6 +135,7 @@ namespace DuplicantStatusBar.UI
 
             // Initialize pending state from current options
             pendingSort = StatusBarOptions.Instance.SortOrder;
+            pendingVertical = StatusBarScreen.Instance.Vertical;
             pendingAlertsOnly = AlertsOnly;
             pendingStressedOnly = StressedOnly;
             RefreshSortVisuals();
@@ -167,10 +175,17 @@ namespace DuplicantStatusBar.UI
                     () => { pendingSort = sortValues[idx]; RefreshSortVisuals(); });
                 sortLabels.Add(item);
             }
+            BuildSeparator(parent);
+            verticalLabel = AddClickableItem(parent, "",
+                () => { pendingVertical = !pendingVertical; RefreshSortVisuals(); });
         }
 
         private static void RefreshSortVisuals()
         {
+            string layout = (pendingVertical ? "[x] " : "[ ] ") + (string)DSB.UI.POPUP_VERTICAL;
+            StatusBarScreen.ApplyFontForText(verticalLabel, layout);
+            verticalLabel.text = layout;
+            verticalLabel.color = pendingVertical ? ColorUtil.Hex(ColorUtil.Gold) : ColorUtil.TextMuted;
             for (int i = 0; i < sortLabels.Count; i++)
             {
                 bool selected = sortValues[i] == pendingSort;
@@ -216,7 +231,7 @@ namespace DuplicantStatusBar.UI
             var scrollGO = new GameObject("RoleScroll");
             scrollGO.transform.SetParent(parent, false);
             var scrollLE = scrollGO.AddComponent<LayoutElement>();
-            scrollLE.preferredWidth = 200;
+            scrollLE.preferredWidth = 244;
             scrollLE.preferredHeight = 60;
 
             var scrollImg = scrollGO.AddComponent<Image>();
@@ -229,6 +244,7 @@ namespace DuplicantStatusBar.UI
             contentRT.anchorMin = new Vector2(0f, 1f);
             contentRT.anchorMax = new Vector2(1f, 1f);
             contentRT.pivot = new Vector2(0f, 1f);
+            contentRT.sizeDelta = Vector2.zero;
             contentRT.anchoredPosition = Vector2.zero;
 
             var contentVLG = contentGO.AddComponent<VerticalLayoutGroup>();
@@ -345,27 +361,7 @@ namespace DuplicantStatusBar.UI
                 string hat = resume?.CurrentHat ?? "";
                 if (!seenHats.Add(hat)) continue;
 
-                string display;
-                if (string.IsNullOrEmpty(hat))
-                {
-                    display = DSB.UI.POPUP_NOROLE;
-                }
-                else
-                {
-                    display = hat;
-                    var db = Db.Get();
-                    if (db?.Skills != null)
-                    {
-                        foreach (var skill in db.Skills.resources)
-                        {
-                            if (skill.hat == hat)
-                            {
-                                display = skill.Name;
-                                break;
-                            }
-                        }
-                    }
-                }
+                string display = RoleName(hat);
                 if (!displayToHats.TryGetValue(display, out var hats))
                 {
                     hats = new List<string>(2);
@@ -392,10 +388,9 @@ namespace DuplicantStatusBar.UI
             var scrollGO = new GameObject("FilterScroll");
             scrollGO.transform.SetParent(parent, false);
             var scrollLE = scrollGO.AddComponent<LayoutElement>();
-            scrollLE.preferredWidth = 200;
+            scrollLE.preferredWidth = 244;
             scrollLE.preferredHeight = 120;
 
-            var scrollRT = scrollGO.GetComponent<RectTransform>();
             var scrollImg = scrollGO.AddComponent<Image>();
             scrollImg.color = new Color(0f, 0f, 0f, 0.15f);
             scrollGO.AddComponent<Mask>().showMaskGraphic = true;
@@ -406,6 +401,7 @@ namespace DuplicantStatusBar.UI
             contentRT.anchorMin = new Vector2(0f, 1f);
             contentRT.anchorMax = new Vector2(1f, 1f);
             contentRT.pivot = new Vector2(0f, 1f);
+            contentRT.sizeDelta = Vector2.zero;
             contentRT.anchoredPosition = Vector2.zero;
 
             var contentVLG = contentGO.AddComponent<VerticalLayoutGroup>();
@@ -433,22 +429,43 @@ namespace DuplicantStatusBar.UI
             for (int i = filterContent.childCount - 1; i >= 0; i--)
                 UnityEngine.Object.Destroy(filterContent.GetChild(i).gameObject);
 
+            filterIds.Clear();
             filterNames.Clear();
             filterVisible.Clear();
             filterLabels.Clear();
 
             // Build from current dupe list (all dupes, including hidden ones)
-            var dupes = GetAllDupeNames();
+            int world = ClusterManager.Instance?.activeWorldId ?? -1;
+            if (world < 0) return;
+            var dupes = new List<(string name, int id, MinionIdentity identity)>();
+            foreach (var identity in Components.LiveMinionIdentities.GetWorldItems(world))
+            {
+                if (identity == null) continue;
+                var prefab = identity.GetComponent<KPrefabID>();
+                if (prefab == null || prefab.InstanceID < 0) continue;
+                dupes.Add((identity.gameObject.GetProperName() ?? "???", prefab.InstanceID, identity));
+            }
+            dupes.Sort((a, b) => a.name == b.name
+                ? a.id.CompareTo(b.id) : string.CompareOrdinal(a.name, b.name));
+            int firstOfName = 0;
             for (int i = 0; i < dupes.Count; i++)
             {
                 int idx = i;
-                string name = dupes[i];
-                bool visible = !HiddenDupes.Contains(name);
-
+                var (name, id, identity) = dupes[i];
+                bool visible = !HiddenDupes.Contains(id);
+                if (i > 0 && dupes[i - 1].name != name) firstOfName = i;
+                if (i != firstOfName || (i + 1 < dupes.Count && dupes[i + 1].name == name))
+                {
+                    var resume = identity.GetComponent<MinionResume>();
+                    name = $"{name} #{i - firstOfName + 1} · {RoleName(resume?.CurrentHat)}";
+                }
+                filterIds.Add(id);
                 filterNames.Add(name);
                 filterVisible.Add(visible);
 
                 var item = AddClickableItem(filterContent, "", () => ToggleFilter(idx));
+                item.textWrappingMode = TextWrappingModes.NoWrap;
+                item.overflowMode = TextOverflowModes.Ellipsis;
                 filterLabels.Add(item);
                 item.fontSize = 12;
                 UpdateFilterItemVisual(idx);
@@ -508,26 +525,17 @@ namespace DuplicantStatusBar.UI
             }
         }
 
-        private static List<string> GetAllDupeNames()
+        private static readonly Dictionary<string, string> roleNames = new Dictionary<string, string>();
+
+        internal static string RoleName(string hat)
         {
-            var names = new List<string>();
-            if (Components.LiveMinionIdentities.Count == 0) return names;
-
-            int worldId = ClusterManager.Instance?.activeWorldId ?? -1;
-            if (worldId < 0) return names;
-
-            var dupes = Components.LiveMinionIdentities.GetWorldItems(worldId);
-            if (dupes == null) return names;
-
-            foreach (var identity in dupes)
-            {
-                if (identity?.gameObject == null) continue;
-                string name = identity.gameObject.GetProperName() ?? "???";
-                names.Add(name);
-            }
-
-            names.Sort(StringComparer.Ordinal);
-            return names;
+            if (string.IsNullOrEmpty(hat)) return DSB.UI.POPUP_NOROLE;
+            if (roleNames.TryGetValue(hat, out var label)) return label;
+            var skills = Db.Get()?.Skills;
+            if (skills != null)
+                foreach (var skill in skills.resources)
+                    if (skill.hat == hat) return roleNames[hat] = skill.Name;
+            return hat;
         }
 
         // ── Buttons ────────────────────────────────────────
@@ -549,6 +557,7 @@ namespace DuplicantStatusBar.UI
 
         private static void Apply()
         {
+            StatusBarScreen.Instance.SetVertical(pendingVertical);
             // Commit sort
             StatusBarOptions.Instance.SortOrder = pendingSort;
             POptions.WriteSettings(StatusBarOptions.Instance);
@@ -574,8 +583,8 @@ namespace DuplicantStatusBar.UI
             // Commit per-dupe filter
             for (int i = 0; i < filterNames.Count; i++)
             {
-                if (filterVisible[i]) HiddenDupes.Remove(filterNames[i]);
-                else HiddenDupes.Add(filterNames[i]);
+                if (filterVisible[i]) HiddenDupes.Remove(filterIds[i]);
+                else HiddenDupes.Add(filterIds[i]);
             }
 
             SaveHiddenDupes();
@@ -588,6 +597,7 @@ namespace DuplicantStatusBar.UI
             HiddenDupes.Clear();
             HiddenRoles.Clear();
             pendingSort = SortOrder.StressDescending;
+            pendingVertical = false;
             pendingAlertsOnly = false;
             pendingStressedOnly = false;
             RefreshSortVisuals();
@@ -614,73 +624,6 @@ namespace DuplicantStatusBar.UI
                 CameraController.Instance.DisableUserCameraControl = !enabled;
             if (KScreenManager.Instance != null)
                 KScreenManager.Instance.DisableInput(!enabled);
-        }
-
-        // ── Persistence ────────────────────────────────────
-
-        private static void SaveHiddenDupes()
-        {
-            if (HiddenDupes.Count == 0)
-            {
-                PlayerPrefs.DeleteKey(PREFS_KEY);
-            }
-            else
-            {
-                var arr = new string[HiddenDupes.Count];
-                HiddenDupes.CopyTo(arr);
-                PlayerPrefs.SetString(PREFS_KEY, string.Join(",", arr));
-            }
-            PlayerPrefs.Save();
-        }
-
-        private static void SaveSmartFilters()
-        {
-            PlayerPrefs.SetInt(PREFS_ALERTS, AlertsOnly ? 1 : 0);
-            PlayerPrefs.SetInt(PREFS_STRESSED, StressedOnly ? 1 : 0);
-            if (HiddenRoles.Count == 0)
-            {
-                PlayerPrefs.DeleteKey(PREFS_ROLES);
-            }
-            else
-            {
-                var arr = new string[HiddenRoles.Count];
-                HiddenRoles.CopyTo(arr);
-                PlayerPrefs.SetString(PREFS_ROLES, string.Join(",", arr));
-            }
-            PlayerPrefs.Save();
-        }
-
-        private static void LoadSmartFilters()
-        {
-            AlertsOnly = PlayerPrefs.GetInt(PREFS_ALERTS, 0) == 1;
-            StressedOnly = PlayerPrefs.GetInt(PREFS_STRESSED, 0) == 1;
-            HiddenRoles.Clear();
-            string saved = PlayerPrefs.GetString(PREFS_ROLES, "");
-            if (!string.IsNullOrEmpty(saved))
-            {
-                foreach (var role in saved.Split(','))
-                    if (role != null) HiddenRoles.Add(role);
-            }
-        }
-
-        public static void ResetFilters()
-        {
-            HiddenDupes.Clear();
-            HiddenRoles.Clear();
-            AlertsOnly = false;
-            StressedOnly = false;
-        }
-
-        private static void LoadHiddenDupes()
-        {
-            HiddenDupes.Clear();
-            string saved = PlayerPrefs.GetString(PREFS_KEY, "");
-            if (string.IsNullOrEmpty(saved)) return;
-            foreach (var name in saved.Split(','))
-            {
-                if (!string.IsNullOrEmpty(name))
-                    HiddenDupes.Add(name);
-            }
         }
 
         // ── UI Helpers ─────────────────────────────────────
@@ -860,7 +803,10 @@ namespace DuplicantStatusBar.UI
             popupGO = null;
             blockerGO = null;
             sortLabels.Clear();
+            verticalLabel = null;
+            roleNames.Clear();
             filterLabels.Clear();
+            filterIds.Clear();
             filterNames.Clear();
             filterVisible.Clear();
             roleLabels.Clear();

@@ -39,7 +39,7 @@ namespace DuplicantStatusBar.UI
             new AlertEffect(H(ColorUtil.AlertOverstressed),  1.5f, AlertPattern.Pulse,     GradientShape.Radial,     0.30f, 0.60f), // 4  Overstressed
             new AlertEffect(H(ColorUtil.AlertIrradiated),    2.0f, AlertPattern.Pulse,     GradientShape.Radial,     0.35f, 0.60f), // 5  Irradiated
             new AlertEffect(H(ColorUtil.AlertStarving),      2.5f, AlertPattern.Pulse,     GradientShape.FromBottom,  0.25f, 0.55f), // 6  Starving
-            new AlertEffect(H(ColorUtil.AlertHypothermia),   3.0f, AlertPattern.Pulse,     GradientShape.Radial,     0.30f, 0.60f), // 7  Hypothermia
+            new AlertEffect(H(ColorUtil.AlertHypothermia),   3.0f, AlertPattern.Pulse,     GradientShape.Radial,     0.30f, 0.60f), // 7  Frostbite
             new AlertEffect(H(ColorUtil.AlertScalding),      0.8f, AlertPattern.Flicker,   GradientShape.FromBottom,  0.40f, 0.70f), // 8  Scalding
             new AlertEffect(H(ColorUtil.AlertLowHP),         1.2f, AlertPattern.Heartbeat, GradientShape.Radial,     0.30f, 0.70f), // 9  LowHP
             new AlertEffect(H(ColorUtil.AlertSuffocating),   2.0f, AlertPattern.Pulse,     GradientShape.FromBottom,  0.40f, 0.75f), // 10 Suffocating
@@ -49,6 +49,7 @@ namespace DuplicantStatusBar.UI
             new AlertEffect(H(ColorUtil.AlertLowBattery),    1.8f, AlertPattern.Heartbeat, GradientShape.Radial,     0.30f, 0.65f), // 14 LowBattery
             new AlertEffect(H(ColorUtil.AlertLowGearOil),    2.0f, AlertPattern.Pulse,     GradientShape.FromBottom, 0.25f, 0.55f), // 15 LowGearOil
             new AlertEffect(H(ColorUtil.AlertGrindingGears), 0.7f, AlertPattern.Flicker,   GradientShape.FullWash,   0.40f, 0.70f), // 16 GrindingGears
+            new AlertEffect(H(0x74D9FF), 3f, AlertPattern.Pulse, GradientShape.Radial, 0.30f, 0.60f), // 17 LowBodyTemperature
         };
 
         public static AlertEffect Get(AlertType type)
@@ -62,6 +63,13 @@ namespace DuplicantStatusBar.UI
         {
             var fx = Get(type);
             return fx.BaseColor != default ? fx.BaseColor : Color.clear;
+        }
+
+        internal static float CustomPulse(API.Experimental.AlertRegistration alert, float time)
+        {
+            var fx = new AlertEffect(alert.BaseColor, alert.CycleDuration,
+                (AlertPattern)alert.Pattern, GradientShape.Radial, 0f, 1f);
+            return EvaluateAlpha(fx, time);
         }
 
         public static float EvaluateAlpha(in AlertEffect fx, float t)

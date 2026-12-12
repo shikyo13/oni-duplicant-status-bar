@@ -20,9 +20,11 @@ namespace DuplicantStatusBar.UI
         private const float ALERT_BADGE_MIN_SIZE = 9f;
         private const float ALERT_BADGE_MAX_SIZE = 22f;
         private const float ALERT_BADGE_GROWTH_RATE = 0.55f;
-        private const float ALERT_BADGE_CORNER_OFFSET_FACTOR = 0.15f;
         private Image[] badgeImages = new Image[MAX_BADGES];
         private TextMeshProUGUI[] badgeSymbols = new TextMeshProUGUI[MAX_BADGES];
+        private readonly Image[] badgeIcons = new Image[MAX_BADGES];
+        private readonly API.Experimental.AlertRegistration[] badgeCustom = new API.Experimental.AlertRegistration[MAX_BADGES];
+        private int visibleBadges;
         private Image skillPointBadge;
         private TextMeshProUGUI skillPointText;
         private Image equipmentBadge;
@@ -48,6 +50,10 @@ namespace DuplicantStatusBar.UI
         private bool isBlinking;
 
         private DupeSnapshot currentSnapshot;
+        private int renderedSize;
+        private int renderedOptions;
+        private bool portraitPending;
+        private bool badgesExpired;
 
         /// <summary>
         /// The last snapshot bound to this widget. Used for the destroy event, where the
@@ -70,7 +76,7 @@ namespace DuplicantStatusBar.UI
 
         private uint heldMask;
         private uint currentAlertMask;
-        private float[] holdTimers = new float[17]; // indexed by (int)AlertType
+        private float[] holdTimers = new float[(int)AlertType.LowBodyTemperature + 1]; // indexed by (int)AlertType
 
         private Color targetBorderColor;
         private Color targetFillColor;
@@ -137,18 +143,6 @@ namespace DuplicantStatusBar.UI
             bgFill.raycastTarget = false;
             Stretch(bgFill.rectTransform, -4f);
 
-            // Health fill (anchor-based vertical bar, hidden at 100%)
-            healthFill = AddImage(cardGO.transform, "HealthFill");
-            healthFill.type = Image.Type.Simple;
-            healthFill.color = ColorUtil.HealthFill;
-            healthFill.raycastTarget = false;
-            var hrt = healthFill.rectTransform;
-            hrt.anchorMin = new Vector2(0f, 0f);
-            hrt.anchorMax = new Vector2(1f, 1f);
-            hrt.offsetMin = new Vector2(2f, 2f);
-            hrt.offsetMax = new Vector2(-2f, -2f);
-            healthFill.gameObject.SetActive(false);
-
             // Portrait: compositor-generated sprite via Image
             portraitImage = AddImage(cardGO.transform, "Portrait");
             portraitImage.preserveAspect = true;
@@ -166,16 +160,18 @@ namespace DuplicantStatusBar.UI
             if (StatusBarScreen.GameFont != null) initialText.font = StatusBarScreen.GameFont;
             Stretch(initialText.rectTransform);
 
-            // Damage overlay (above portrait + initials — dark red tint over missing HP)
-            damageOverlay = AddImage(cardGO.transform, "DamageOverlay");
-            damageOverlay.type = Image.Type.Simple;
-            damageOverlay.color = ColorUtil.WithAlpha(ColorUtil.DamageBase, 0.45f);
+            // A narrow health track leaves the face and initials unobscured.
+            damageOverlay = AddImage(cardGO.transform, "HealthTrack");
+            damageOverlay.color = ColorUtil.WithAlpha(ColorUtil.DamageBase, 0.94f);
             damageOverlay.raycastTarget = false;
-            var dort = damageOverlay.rectTransform;
-            dort.anchorMin = new Vector2(0f, 1f);
-            dort.anchorMax = new Vector2(1f, 1f);
-            dort.offsetMin = new Vector2(2f, 0f);
-            dort.offsetMax = new Vector2(-2f, -2f);
+            var track = damageOverlay.rectTransform;
+            track.anchorMin = Vector2.zero;
+            track.anchorMax = new Vector2(1f, 0f);
+            track.offsetMin = new Vector2(3f, 2f);
+            track.offsetMax = new Vector2(-3f, 5f);
+            healthFill = AddImage(track, "HealthFill");
+            healthFill.raycastTarget = false;
+            Stretch(healthFill.rectTransform);
             damageOverlay.gameObject.SetActive(false);
 
             // ── Alert badges (circular, top-right, up to MAX_BADGES) ─────────
@@ -201,6 +197,11 @@ namespace DuplicantStatusBar.UI
                 if (StatusBarScreen.GameFont != null) sym.font = StatusBarScreen.GameFont;
                 Stretch(sym.rectTransform);
                 badgeSymbols[i] = sym;
+
+                var icon = AddImage(badge.transform, "AlertIcon");
+                icon.raycastTarget = false;
+                Stretch(icon.rectTransform, -2f);
+                badgeIcons[i] = icon;
             }
 
             skillPointBadge = AddImage(cardGO.transform, "SkillPointBadge");
@@ -262,7 +263,30 @@ namespace DuplicantStatusBar.UI
 
         public void SetSnapshot(DupeSnapshot snapshot, int size)
         {
+            // A poll must always replace the data and refresh the hovered tooltip.
+            // Rebind Unity controls only when an input to their appearance changed.
+            var options = StatusBarOptions.Instance;
+            int flags = ((int)options.DisplayMode << 4) | (options.EnableExpressions ? 1 : 0)
+                | (options.ShowSkillPointBadges ? 2 : 0) | (options.ShowSuitEquipmentBadge ? 4 : 0)
+                | (options.AlertOverjoyed ? 8 : 0);
             bool occupantChanged = currentSnapshot.Identity != snapshot.Identity;
+            if (!occupantChanged && !portraitPending && !badgesExpired &&
+                renderedSize == size && renderedOptions == flags &&
+                currentSnapshot.AlertMask == snapshot.AlertMask &&
+                currentSnapshot.CustomAlerts == null && snapshot.CustomAlerts == null &&
+                currentSnapshot.Tier == snapshot.Tier && currentSnapshot.IsOverjoyed == snapshot.IsOverjoyed &&
+                currentSnapshot.HealthPercent == snapshot.HealthPercent &&
+                currentSnapshot.AvailableSkillPoints == snapshot.AvailableSkillPoints &&
+                currentSnapshot.HasEquippedSuit == snapshot.HasEquippedSuit &&
+                currentSnapshot.Name == snapshot.Name && currentSnapshot.Hat == snapshot.Hat)
+            {
+                currentSnapshot = snapshot;
+                DupeTooltip.Refresh(snapshot, transform as RectTransform);
+                return;
+            }
+            renderedSize = size;
+            renderedOptions = flags;
+            portraitPending = badgesExpired = false;
             if (occupantChanged)
             {
                 // Widgets are reused by sorted slot, but hysteresis belongs to a dupe.
@@ -290,8 +314,7 @@ namespace DuplicantStatusBar.UI
             if (usePortrait)
             {
                 int id = snapshot.Identity.GetInstanceID();
-                var resume = snapshot.Identity.GetComponent<MinionResume>();
-                string hat = resume?.CurrentHat ?? "";
+                string hat = snapshot.Hat ?? "";
 
                 // Resolve expression → eye/mouth frame indices + transforms
                 ExpressionType expr = ExpressionType.Neutral;
@@ -309,7 +332,7 @@ namespace DuplicantStatusBar.UI
                 {
                     if (!TryApplyCachedPortrait(snapshot.Identity, frames, id, hat, expr))
                     {
-                        PortraitCompositor.QueuePortraitAnimationWarmup(snapshot.Identity, frames);
+                        portraitPending = true;
                         if (identityChanged)
                             DestroyPortraitSprite();
                         isBlinking = false;
@@ -363,26 +386,12 @@ namespace DuplicantStatusBar.UI
                 bgFill.color = targetFillColor;
             }
 
-            // Health fill (below portrait)
             float hp = Mathf.Clamp01(snapshot.HealthPercent / 100f);
-            var hfrt = healthFill.rectTransform;
-            hfrt.anchorMax = new Vector2(1f, hp);
-            hfrt.offsetMax = new Vector2(-2f, 0f);
-            healthFill.color = HealthColor(hp);
-            SetActiveIfChanged(healthFill.gameObject, hp < 0.995f);
-
-            // Damage overlay (above portrait — covers missing HP from top down)
-            bool showDamage = hp < 0.995f;
-            SetActiveIfChanged(damageOverlay.gameObject, showDamage);
-            if (showDamage)
+            SetActiveIfChanged(damageOverlay.gameObject, hp < 0.995f);
+            if (hp < 0.995f)
             {
-                var dort = damageOverlay.rectTransform;
-                dort.anchorMin = new Vector2(0f, hp);
-                dort.anchorMax = new Vector2(1f, 1f);
-                dort.offsetMin = new Vector2(2f, 0f);
-                dort.offsetMax = new Vector2(-2f, -2f);
-                float damageAlpha = Mathf.Lerp(0.40f, 0.65f, 1f - hp);
-                damageOverlay.color = ColorUtil.WithAlpha(ColorUtil.DamageBase, damageAlpha);
+                healthFill.rectTransform.anchorMax = new Vector2(hp, 1f);
+                healthFill.color = HealthColor(hp);
             }
 
             // Pulse on critical
@@ -392,7 +401,7 @@ namespace DuplicantStatusBar.UI
                      || snapshot.HasAlert(AlertType.Incapacitated);
 
             // Multi-badge with per-alert hysteresis
-            UpdateBadges(snapshot.AlertMask, snapshot.CustomAlerts);
+            UpdateBadges(snapshot.AlertMask, snapshot.CustomAlerts, cardSz);
             UpdateSkillPointBadge(snapshot.AvailableSkillPoints, cardSz);
             UpdateEquipmentBadge(snapshot, cardSz);
 
@@ -404,29 +413,25 @@ namespace DuplicantStatusBar.UI
             nameLayout.preferredWidth = totalW;
 
             // Scale & position badges
-            int badgeCount = BitCount(heldMask);
-            float badgeFrac = badgeCount <= 1 ? 0.28f : badgeCount == 2 ? 0.24f : 0.21f;
-            float badgeSize = Mathf.Clamp(
-                ALERT_BADGE_MIN_SIZE + Mathf.Max(0f, cardSz - 20f) * badgeFrac * ALERT_BADGE_GROWTH_RATE,
-                ALERT_BADGE_MIN_SIZE, ALERT_BADGE_MAX_SIZE);
-            float gap = 1f;
-            int slot = 0;
-            for (int i = 0; i < MAX_BADGES; i++)
+            if (visibleBadges > 0)
             {
-                if (!badgeImages[i].gameObject.activeSelf) continue;
-                var brt = badgeImages[i].rectTransform;
-                brt.sizeDelta = new Vector2(badgeSize, badgeSize);
-                float xOff = -(badgeSize * ALERT_BADGE_CORNER_OFFSET_FACTOR) - slot * (badgeSize + gap);
-                brt.anchoredPosition = new Vector2(xOff, -badgeSize * ALERT_BADGE_CORNER_OFFSET_FACTOR);
-                badgeSymbols[i].fontSize = Mathf.Max(7f, badgeSize * 0.6f);
-                slot++;
+                float diameter = BoxLayoutCalculator.BadgeDiameter(cardSz, visibleBadges, out float gap);
+                float right = Mathf.Min(2f, diameter * 0.2f) - diameter * 0.5f;
+                for (int i = 0; i < visibleBadges; i++)
+                {
+                    var brt = badgeImages[i].rectTransform;
+                    brt.sizeDelta = new Vector2(diameter, diameter);
+                    brt.anchoredPosition = new Vector2(right - i * (diameter + gap), -0.2f * diameter);
+                    badgeSymbols[i].fontSize = Mathf.Max(7f, diameter * 0.6f);
+                }
             }
             DupeTooltip.Refresh(snapshot, transform as RectTransform);
         }
 
         private void UpdateSkillPointBadge(int points, int cardSz)
         {
-            bool show = StatusBarOptions.Instance.ShowSkillPointBadges && points > 0;
+            bool show = StatusBarOptions.Instance.ShowSkillPointBadges && points > 0
+                && cardSz >= (visibleBadges > 0 ? 32 : 26);
             SetActiveIfChanged(skillPointBadge.gameObject, show);
             if (!show) return;
 
@@ -447,7 +452,8 @@ namespace DuplicantStatusBar.UI
 
         private void UpdateEquipmentBadge(DupeSnapshot snapshot, int cardSz)
         {
-            bool show = StatusBarOptions.Instance.ShowSuitEquipmentBadge && snapshot.HasEquippedSuit;
+            bool show = StatusBarOptions.Instance.ShowSuitEquipmentBadge && snapshot.HasEquippedSuit
+                && cardSz >= 26;
             SetActiveIfChanged(equipmentBadge.gameObject, show);
             if (!show) return;
 
@@ -566,7 +572,7 @@ namespace DuplicantStatusBar.UI
         }
 
         private void UpdateBadges(uint activeMask,
-            System.Collections.Generic.Dictionary<string, bool> customAlerts)
+            System.Collections.Generic.Dictionary<string, bool> customAlerts, int cardSize)
         {
             currentAlertMask = activeMask;
 
@@ -581,47 +587,47 @@ namespace DuplicantStatusBar.UI
                 }
             }
 
-            // Merge custom priorities with the built-in priority indexes before
-            // applying the badge limit. Built-ins win ties.
-            var activeCustom = API.Internal.AlertRegistry.GetActiveCustomAlerts(customAlerts);
-            int slot = 0;
-            int builtin = 0, custom = 0;
-            while (slot < MAX_BADGES)
+            int limit = BoxLayoutCalculator.BadgeLimit(cardSize);
+            visibleBadges = 0;
+            var order = new AlertOrder(activeMask, customAlerts);
+            while (visibleBadges < limit && order.Next(out var type, out var registration))
             {
-                while (builtin < DupeSnapshot.AlertPriority.Length)
-                {
-                    var type = DupeSnapshot.AlertPriority[builtin];
-                    if (type != AlertType.Overjoyed && (heldMask & (1u << (int)type)) != 0)
-                        break;
-                    builtin++;
-                }
-                bool hasBuiltin = builtin < DupeSnapshot.AlertPriority.Length;
-                bool hasCustom = activeCustom != null && custom < activeCustom.Count;
-                if (!hasBuiltin && !hasCustom) break;
-
-                Color color;
-                string symbol;
-                if (hasCustom && (!hasBuiltin || activeCustom[custom].Priority < builtin))
-                {
-                    var reg = activeCustom[custom++];
-                    color = reg.BaseColor;
-                    symbol = reg.BadgeSymbol;
-                }
-                else
-                {
-                    var type = DupeSnapshot.AlertPriority[builtin++];
-                    color = AlertColor(type);
-                    symbol = type == AlertType.Idle ? "?" : "!";
-                }
-                SetActiveIfChanged(badgeImages[slot].gameObject, true);
-                badgeImages[slot].color = color;
-                if (badgeSymbols[slot].text != symbol) badgeSymbols[slot].text = symbol;
-                slot++;
+                if (type != AlertType.Overjoyed)
+                    SetBadge(visibleBadges++, type, registration);
             }
 
-            // Hide unused slots
-            for (int i = slot; i < MAX_BADGES; i++)
+            // A briefly retained badge must never displace a live warning.
+            uint lingering = heldMask & ~activeMask;
+            if (lingering != 0)
+                foreach (var type in DupeSnapshot.AlertPriority)
+                {
+                    if (visibleBadges >= limit) break;
+                    if (type != AlertType.Overjoyed && (lingering & (1u << (int)type)) != 0 && holdTimers[(int)type] > 0)
+                        SetBadge(visibleBadges++, type, null);
+                }
+
+            for (int i = visibleBadges; i < MAX_BADGES; i++)
+            {
+                badgeCustom[i] = null;
                 SetActiveIfChanged(badgeImages[i].gameObject, false);
+            }
+        }
+
+        private void SetBadge(int slot, AlertType type, API.Experimental.AlertRegistration registration)
+        {
+            var color = registration?.BaseColor ?? AlertColor(type);
+            var sprite = registration == null ? AlertIcons.Get(type) : null;
+            var icon = badgeIcons[slot];
+            var symbol = badgeSymbols[slot];
+            badgeCustom[slot] = registration;
+            SetActiveIfChanged(badgeImages[slot].gameObject, true);
+            badgeImages[slot].color = color;
+            SetActiveIfChanged(icon.gameObject, sprite != null);
+            SetActiveIfChanged(symbol.gameObject, sprite == null);
+            icon.sprite = sprite;
+            icon.color = color.grayscale > 0.56f ? ColorUtil.DarkBase : Color.white;
+            symbol.text = registration?.BadgeSymbol ?? (sprite == null ? "!" : "");
+            symbol.color = icon.color;
         }
 
         private static float HoldTime(AlertType alert)
@@ -680,6 +686,16 @@ namespace DuplicantStatusBar.UI
             if (isPulsing)
                 pulseTimer = (pulseTimer + dt * 3f) % (2f * Mathf.PI);
 
+            for (int i = 0; i < visibleBadges; i++)
+            {
+                var alert = badgeCustom[i];
+                if (alert == null) continue;
+                float pulse = AlertEffects.CustomPulse(alert, Time.unscaledTime);
+                var color = Color.Lerp(alert.BaseColor, Color.white, 0.32f * pulse * alert.GlowIntensity);
+                color.a = alert.BaseColor.a * (0.75f + 0.25f * pulse);
+                badgeImages[i].color = color;
+            }
+
             // Per-alert hold timer decay (only for held-but-no-longer-active alerts)
             uint expiredBits = heldMask & ~currentAlertMask;
             if (expiredBits != 0)
@@ -690,7 +706,10 @@ namespace DuplicantStatusBar.UI
                     if ((expiredBits & bit) == 0) continue;
                     holdTimers[(int)a] -= dt;
                     if (holdTimers[(int)a] <= 0f)
+                    {
                         heldMask &= (uint)~bit;
+                        badgesExpired = true;
+                    }
                 }
             }
 
@@ -843,13 +862,6 @@ namespace DuplicantStatusBar.UI
         }
 
         // ── Helpers ─────────────────────────────────────
-
-        private static int BitCount(uint v)
-        {
-            int c = 0;
-            while (v != 0) { c++; v &= v - 1; }
-            return c;
-        }
 
         private static Image AddImage(Transform parent, string name)
         {

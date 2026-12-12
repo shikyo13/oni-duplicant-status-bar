@@ -117,8 +117,8 @@ msgid "Scalding"
 msgstr "Escaldadura"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.HYPOTHERMIA"
-msgid "Hypothermia"
-msgstr "Hipotermia"
+msgid "Frostbite"
+msgstr "Queimadura pelo frio"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.IRRADIATED"
 msgid "Irradiated"
@@ -327,12 +327,12 @@ msgid "Show badge when dupe is overheating."
 msgstr "Mostrar emblema quando o duplicante está a sobreaquecer."
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTHYPOTHERMIA.NAME"
-msgid "Hypothermia Alert"
-msgstr "Alerta de Hipotermia"
+msgid "Frostbite Alert"
+msgstr "Alerta de queimadura pelo frio"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTHYPOTHERMIA.DESC"
-msgid "Show badge when dupe is freezing."
-msgstr "Mostrar emblema quando o duplicante está a congelar."
+msgid "Show a badge when the environment causes frostbite."
+msgstr "Mostrar um emblema quando o frio ambiente causar queimaduras."
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTDISEASED.NAME"
 msgid "Disease Alert"
@@ -485,3 +485,79 @@ msgstr "Alerta de engrenagens a ranger"
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTGRINDINGGEARS.DESC"
 msgid "Show badge when bionic dupe has no gear oil (actively debuffed)."
 msgstr "Mostra um distintivo quando o duplicante biónico não tem óleo das engrenagens (penalização ativa)."
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT"
+msgid "Equipment:"
+msgstr "Equipamento:"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_SUIT"
+msgid "Suit"
+msgstr "Fato"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_OUTFIT"
+msgid "Outfit"
+msgstr "Roupa"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_SHOES"
+msgid "Shoes"
+msgstr "Calçado"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_NONE"
+msgid "none"
+msgstr "nenhum"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.POPUP_VERTICAL"
+msgid "Vertical layout"
+msgstr "Disposição vertical"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_MORE_ALERTS"
+msgid "+{0} more"
+msgstr "+{0} adicionais"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.CATEGORIES.LAYOUT"
+msgid "Layout"
+msgstr "Disposição"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWSUITEQUIPMENTBADGE.NAME"
+msgid "Suit Equipment Badge"
+msgstr "Emblema de fato"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWSUITEQUIPMENTBADGE.DESC"
+msgid "Show a small portrait marker when a dupe is actively wearing a suit-slot item."
+msgstr "Mostrar um emblema no retrato quando o duplicante estiver a usar um fato."
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWEQUIPMENTTOOLTIP.NAME"
+msgid "Equipment In Tooltip"
+msgstr "Equipamento na descrição"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWEQUIPMENTTOOLTIP.DESC"
+msgid "Show actively equipped suit, outfit, and shoes in the dupe hover tooltip."
+msgstr "Mostrar o fato, a roupa e o calçado ao passar o cursor sobre o retrato."
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.DEBUGLOGGING.NAME"
+msgid "Debug Logging"
+msgstr "Registo de depuração"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.DEBUGLOGGING.DESC"
+msgid "Write detailed diagnostics to dsb_debug.log (next to Player.log). Enable when troubleshooting, disable for normal play."
+msgstr "Guardar dados de diagnóstico em dsb_debug.log junto de Player.log. Ativar apenas para resolver problemas."
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.RESETPOSITION.NAME"
+msgid "Reset Bar Position & Filters"
+msgstr "Repor posição da barra e filtros"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.RESETPOSITION.DESC"
+msgid "Resets the bar to top-center, un-collapses it, and clears all filters. Useful if the bar is off-screen or invisible."
+msgstr "Expande a barra, centra-a no topo do ecrã e limpa todos os filtros. Útil se a barra não estiver visível."
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.LOWBODYTEMP"
+msgid "Low body temperature"
+msgstr "Temperatura corporal baixa"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTLOWBODYTEMP.NAME"
+msgid "Low Body Temperature Alert"
+msgstr "Alerta de temperatura corporal baixa"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTLOWBODYTEMP.DESC"
+msgid "Show a badge when a duplicant needs to warm up."
+msgstr "Mostrar um emblema quando o duplicante precisar de se aquecer."

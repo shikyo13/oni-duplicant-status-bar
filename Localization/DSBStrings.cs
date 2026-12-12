@@ -27,6 +27,8 @@ namespace DuplicantStatusBar.Localization
                 public static LocString TOOLTIP_EQUIPMENT_OUTFIT = "Outfit";
                 public static LocString TOOLTIP_EQUIPMENT_SHOES = "Shoes";
                 public static LocString TOOLTIP_EQUIPMENT_NONE = "none";
+                public static LocString POPUP_VERTICAL = "Vertical layout";
+                public static LocString TOOLTIP_MORE_ALERTS = "+{0} more";
                 public static LocString POPUP_SORTBY = "Sort By";
                 public static LocString POPUP_FILTER = "Filter";
                 public static LocString POPUP_APPLY = "Apply";
@@ -48,7 +50,8 @@ namespace DuplicantStatusBar.Localization
                 public static LocString SUFFOCATING = "Suffocating";
                 public static LocString LOWHEALTH = "Low Health";
                 public static LocString SCALDING = "Scalding";
-                public static LocString HYPOTHERMIA = "Hypothermia";
+                public static LocString HYPOTHERMIA = "Frostbite";
+                public static LocString LOWBODYTEMP = "Low body temperature";
                 public static LocString IRRADIATED = "Irradiated";
                 public static LocString STARVING = "Starving";
                 public static LocString OVERSTRESSED = "Overstressed";
@@ -205,8 +208,14 @@ namespace DuplicantStatusBar.Localization
 
                 public static class ALERTHYPOTHERMIA
                 {
-                    public static LocString NAME = "Hypothermia Alert";
-                    public static LocString DESC = "Show badge when dupe is freezing.";
+                    public static LocString NAME = "Frostbite Alert";
+                    public static LocString DESC = "Show a badge when the environment causes frostbite.";
+                }
+
+                public static class ALERTLOWBODYTEMP
+                {
+                    public static LocString NAME = "Low Body Temperature Alert";
+                    public static LocString DESC = "Show a badge when a duplicant needs to warm up.";
                 }
 
                 public static class ALERTDISEASED

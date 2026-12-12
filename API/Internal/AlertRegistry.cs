@@ -14,6 +14,23 @@ namespace DuplicantStatusBar.API.Internal
         // ── Custom Alerts ──
         private static readonly List<AlertRegistration> alerts = new List<AlertRegistration>();
         internal static IReadOnlyList<AlertRegistration> Alerts => alerts;
+        private static AlertRegistration[] detectorOrder = Array.Empty<AlertRegistration>();
+        internal static AlertRegistration[] PriorityOrder { get; private set; } = Array.Empty<AlertRegistration>();
+
+        // A detector may remove or register an alert while it runs. Snapshot on
+        // change instead of copying and sorting for every dupe on every poll.
+        private static void RefreshAlertOrder()
+        {
+            detectorOrder = alerts.ToArray();
+            var ordered = new List<AlertRegistration>(alerts.Count);
+            foreach (var reg in detectorOrder)
+            {
+                int index = ordered.Count;
+                while (index > 0 && reg.Priority < ordered[index - 1].Priority) index--;
+                ordered.Insert(index, reg);
+            }
+            PriorityOrder = ordered.ToArray();
+        }
 
         // Per-dupe previous custom alert state for diffing (keyed by instance ID)
         private static readonly Dictionary<int, Dictionary<string, bool>> previousState
@@ -41,7 +58,12 @@ namespace DuplicantStatusBar.API.Internal
         {
             var snap = alert.Snapshot();
             alerts.Add(snap);
-            return new Disposer(new System.Action(() => alerts.Remove(snap)));
+            RefreshAlertOrder();
+            return new Disposer(() =>
+            {
+                alerts.Remove(snap);
+                RefreshAlertOrder();
+            });
         }
 
         internal static IDisposable AddTooltipHook(Action<TooltipContext> hook)
@@ -94,10 +116,7 @@ namespace DuplicantStatusBar.API.Internal
             var current = new Dictionary<string, bool>(alerts.Count);
             previousState.TryGetValue(instanceId, out var prev);
 
-            // Snapshot the list for safe iteration
-            var alertsCopy = alerts.ToArray();
-
-            foreach (var reg in alertsCopy)
+            foreach (var reg in detectorOrder)
             {
                 bool active;
                 try { active = reg.Detector(identity); }
@@ -157,25 +176,6 @@ namespace DuplicantStatusBar.API.Internal
                     UnityEngine.Debug.LogWarning($"[DSB API] Tooltip hook error: {ex.Message}");
                 }
             }
-        }
-
-        /// <summary>Gets custom alert registrations sorted by priority for badge rendering.</summary>
-        internal static List<AlertRegistration> GetActiveCustomAlerts(
-            Dictionary<string, bool> customState)
-        {
-            if (customState == null || alerts.Count == 0) return null;
-
-            List<AlertRegistration> active = null;
-            foreach (var reg in alerts)
-            {
-                if (customState.TryGetValue(reg.Id, out bool isActive) && isActive)
-                {
-                    if (active == null) active = new List<AlertRegistration>(4);
-                    active.Add(reg);
-                }
-            }
-            active?.Sort((a, b) => a.Priority.CompareTo(b.Priority));
-            return active;
         }
 
         // ── Helpers ──

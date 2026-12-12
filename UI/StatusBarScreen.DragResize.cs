@@ -85,9 +85,11 @@ namespace DuplicantStatusBar.UI
                 if (!xActivated && Mathf.Abs(deltaX) > DEAD_ZONE) xActivated = true;
                 if (!yActivated && Mathf.Abs(deltaY) > DEAD_ZONE) yActivated = true;
 
-                float minW = MIN_CARD_SIZE + 10 + 8 + 12; // one card plus scrollbar
+                bool box = (xActivated || screen.barWidthPx > 0) && (yActivated || screen.barHeightPx > 0);
+                int size = box ? MIN_CARD_SIZE : screen.ConfiguredPortraitSize;
+                float minW = BoxLayoutCalculator.MinimumWidth(size, box || screen.SingleColumnScrolls);
                 float maxW = Mathf.Max(minW, canvasW - panelLeft);
-                float minH = MIN_CARD_SIZE + 22 + 8 + (screen.headerRT != null ? screen.headerRT.rect.height : 20f);
+                float minH = BoxLayoutCalculator.MinimumHeight(size, screen.HeaderHeight);
                 float maxH = Mathf.Max(minH, canvasH - panelTop);
 
                 // Only update activated axes; preserve current value (may be -1) otherwise
@@ -140,9 +142,10 @@ namespace DuplicantStatusBar.UI
                 screen.isDraggingResize = false;
                 screen.ApplyPanelSizeConstraints(!screen.isCollapsed && screen.lastDupeCount > 0);
                 screen.ClampPanelPosition();
+                screen.needsPostLayoutClamp = true;
                 screen.StoreCurrentWorldBoxSize();
-                PlayerPrefs.SetFloat(PW, screen.barWidthPx);
-                PlayerPrefs.SetFloat(PH, screen.barHeightPx);
+                PlayerPrefs.SetFloat(screen.WidthKey, screen.barWidthPx);
+                PlayerPrefs.SetFloat(screen.HeightKey, screen.barHeightPx);
                 PlayerPrefs.Save();
             }
         }
@@ -165,7 +168,7 @@ namespace DuplicantStatusBar.UI
             var sz  = barPanel.rect.size;
             var pos = barPanel.anchoredPosition;
             pos.x = Mathf.Clamp(pos.x, 0f, Mathf.Max(0f, cv.x - sz.x));
-            pos.y = Mathf.Clamp(pos.y, -(cv.y - 20f), 0f);
+            pos.y = Mathf.Clamp(pos.y, -Mathf.Max(0f, cv.y - sz.y), 0f);
             barPanel.anchoredPosition = pos;
         }
     }

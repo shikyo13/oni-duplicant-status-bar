@@ -43,6 +43,7 @@ namespace DuplicantStatusBar.UI
                 case AlertType.Suffocating:   return ExpressionType.Suffocate;
                 case AlertType.LowHP:         return ExpressionType.Angry;
                 case AlertType.Scalding:      return ExpressionType.Hot;
+                case AlertType.LowBodyTemperature:
                 case AlertType.Hypothermia:   return ExpressionType.Cold;
                 case AlertType.Overstressed:  return ExpressionType.Angry;
                 case AlertType.Diseased:      return ExpressionType.Sick;

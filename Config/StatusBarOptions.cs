@@ -118,6 +118,10 @@ namespace DuplicantStatusBar.Config
         [JsonProperty]
         public bool AlertHypothermia { get; set; } = true;
 
+        [Option("STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTLOWBODYTEMP.NAME", "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTLOWBODYTEMP.DESC", "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.CATEGORIES.ALERTS")]
+        [JsonProperty]
+        public bool AlertLowBodyTemperature { get; set; } = false;
+
         [Option("STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTDISEASED.NAME", "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTDISEASED.DESC", "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.CATEGORIES.ALERTS")]
         [JsonProperty]
         public bool AlertDiseased { get; set; } = true;
@@ -188,6 +192,12 @@ namespace DuplicantStatusBar.Config
             UnityEngine.PlayerPrefs.DeleteKey("DSB_Collapsed");
             UnityEngine.PlayerPrefs.DeleteKey("DSB_BoxW");
             UnityEngine.PlayerPrefs.DeleteKey("DSB_BoxH");
+            UnityEngine.PlayerPrefs.DeleteKey("DSB_PosVer");
+            UnityEngine.PlayerPrefs.DeleteKey("DSB_CanW");
+            UnityEngine.PlayerPrefs.DeleteKey("DSB_CanH");
+            UnityEngine.PlayerPrefs.DeleteKey("DSB_Vertical");
+            UnityEngine.PlayerPrefs.DeleteKey("DSB_VerticalW");
+            UnityEngine.PlayerPrefs.DeleteKey("DSB_VerticalH");
             // Legacy keys
             UnityEngine.PlayerPrefs.DeleteKey("DSB_PortSize");
             UnityEngine.PlayerPrefs.DeleteKey("DSB_BarWidth");
@@ -196,10 +206,9 @@ namespace DuplicantStatusBar.Config
             UnityEngine.PlayerPrefs.DeleteKey("DSB_AlertsOnly");
             UnityEngine.PlayerPrefs.DeleteKey("DSB_StressedOnly");
             UnityEngine.PlayerPrefs.DeleteKey("DSB_HiddenRoles");
-            UnityEngine.PlayerPrefs.Save();
-
             // Reset filter state before refreshing the live screen layout
             UI.SortFilterPopup.ResetFilters();
+            UnityEngine.PlayerPrefs.Save();
 
             // Reset the live screen if in-game
             var screen = UI.StatusBarScreen.Instance;

@@ -26,7 +26,7 @@ namespace DuplicantStatusBar.Data
         Overstressed,
         Irradiated,
         Starving,
-        Hypothermia,
+        Hypothermia, // Frostbite. Retain this public name and bit for existing integrations.
         Scalding,
         LowHP,
         Suffocating,
@@ -35,7 +35,8 @@ namespace DuplicantStatusBar.Data
         Incapacitated,
         LowBattery,
         LowGearOil,
-        GrindingGears
+        GrindingGears,
+        LowBodyTemperature
     }
 
     /// <summary>
@@ -44,6 +45,7 @@ namespace DuplicantStatusBar.Data
     public struct DupeSnapshot
     {
         public string Name;
+        internal string Hat;
         public float StressPercent;
         public float HealthPercent;
         public bool HasBreath;
@@ -77,7 +79,8 @@ namespace DuplicantStatusBar.Data
         public bool IsStarving;
         public bool IsIrradiated;
         public bool IsScalding;
-        public bool IsHypothermic;
+        public bool IsHypothermic; // Historical API name for frostbite.
+        public bool IsBodyCold;
         public bool IsSuffocating;
         public bool IsStuck;
         internal StuckReason StuckReason;
@@ -126,7 +129,7 @@ namespace DuplicantStatusBar.Data
             AlertType.GrindingGears, AlertType.Irradiated, AlertType.LowBattery,
             AlertType.Starving, AlertType.Overstressed,
             AlertType.LowGearOil, AlertType.BladderUrgent, AlertType.Diseased,
-            AlertType.Overjoyed, AlertType.Idle
+            AlertType.LowBodyTemperature, AlertType.Overjoyed, AlertType.Idle
         };
     }
 
@@ -187,6 +190,7 @@ namespace DuplicantStatusBar.Data
         // Per-dupe component cache — eliminates redundant GetComponent/GetSMI per tick
         private sealed class DupeCache
         {
+            public string Name;
             public KSelectable Selectable;
             public PrimaryElement PrimaryElement;
             public ChoreDriver ChoreDriver;
@@ -201,6 +205,7 @@ namespace DuplicantStatusBar.Data
             public CalorieMonitor.Instance CalorieSMI;
             public RadiationMonitor.Instance RadiationSMI;
             public ScaldingMonitor.Instance ScaldingSMI;
+            public TemperatureMonitor.Instance TemperatureSMI;
             public SuffocationMonitor.Instance SuffocationSMI;
 
             public BionicBatteryMonitor.Instance BatterySMI;
@@ -242,6 +247,7 @@ namespace DuplicantStatusBar.Data
                 CalorieSMI = go.GetSMI<CalorieMonitor.Instance>(),
                 RadiationSMI = go.GetSMI<RadiationMonitor.Instance>(),
                 ScaldingSMI = go.GetSMI<ScaldingMonitor.Instance>(),
+                TemperatureSMI = go.GetSMI<TemperatureMonitor.Instance>(),
                 SuffocationSMI = go.GetSMI<SuffocationMonitor.Instance>(),
 
                 BatterySMI = go.GetSMI<BionicBatteryMonitor.Instance>(),
@@ -274,6 +280,27 @@ namespace DuplicantStatusBar.Data
         /// <summary>Current frame's dupe snapshots, sorted per user's SortOrder setting.</summary>
         public static IReadOnlyList<DupeSnapshot> Snapshots => snapshots;
 
+        // Number namesakes in the same saved-ID order as the filter menu.
+        // Look up only the hovered dupe, including any hidden siblings.
+        internal static int NameIndex(DupeSnapshot snap)
+        {
+            if (snap.Identity == null || !dupeCache.TryGetValue(snap.Identity.gameObject.GetInstanceID(), out var subject)
+                || subject.PrefabId == null) return 0;
+            int count = 0, index = 1;
+            foreach (var dupe in worldDupes)
+            {
+                if (dupe == null || !dupeCache.TryGetValue(dupe.gameObject.GetInstanceID(), out var entry)
+                    || entry.Name != snap.Name || entry.PrefabId == null || entry.PrefabId.InstanceID < 0) continue;
+                count++;
+                if (entry.PrefabId.InstanceID < subject.PrefabId.InstanceID) index++;
+            }
+            return count > 1 ? index : 0;
+        }
+
+        private static readonly HashSet<string> hiddenRoleNames = new HashSet<string>();
+        internal static int ActiveHiddenRoleCount => hiddenRoleNames.Count;
+        internal static int ActiveHiddenDupeCount { get; private set; }
+
         /// <summary>Number of valid live dupes on the active world before portrait filters are applied.</summary>
         public static int ActiveWorldDupeCount { get; private set; }
 
@@ -284,10 +311,13 @@ namespace DuplicantStatusBar.Data
         {
             snapshots.Clear();
             ActiveWorldDupeCount = 0;
+            ActiveHiddenDupeCount = 0;
+            hiddenRoleNames.Clear();
 
             if (ClusterManager.Instance == null) return;
             if (Components.LiveMinionIdentities.Count == 0) return;
 
+            SortFilterPopup.EnsureColonyFilters();
             EnsureAmounts();
 
             EnsureChoreTypes();
@@ -366,6 +396,7 @@ namespace DuplicantStatusBar.Data
                 var snap = new DupeSnapshot
                 {
                     Name = go.GetProperName() ?? "???",
+                    Hat = cache.Resume?.CurrentHat ?? "",
                     Identity = identity,
                     Selectable = cache.Selectable,
                     StressPercent = 0f,
@@ -374,8 +405,10 @@ namespace DuplicantStatusBar.Data
                     OxygenTankPercent = 100f,
                     StaminaPercent = 100f,
                     BodyTemperature = 310.15f,
-                    ChoreDescription = "Idle"
+                    ChoreDescription = Localization.STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_IDLE
                 };
+
+                cache.Name = snap.Name;
 
                 // Stress (already 0–100 percentage)
                 if (cache.Stress != null)
@@ -448,9 +481,13 @@ namespace DuplicantStatusBar.Data
                 // Radiation sickness (DLC-safe — null in base game)
                 snap.IsIrradiated = cache.RadiationSMI != null && cache.RadiationSMI.sm.isSick.Get(cache.RadiationSMI);
 
-                // Scalding / Hypothermia (ScaldingMonitor SM state — matches vanilla status items)
+                // The historical API name IsHypothermic refers to external frostbite.
+                // Internal body temperature is tracked separately by TemperatureMonitor.
                 snap.IsScalding = cache.ScaldingSMI != null && cache.ScaldingSMI.IsScalding();
                 snap.IsHypothermic = cache.ScaldingSMI != null && cache.ScaldingSMI.IsInsideState(cache.ScaldingSMI.sm.scolding);
+
+                snap.IsBodyCold = cache.TemperatureSMI != null &&
+                    cache.TemperatureSMI.IsInsideState(cache.TemperatureSMI.sm.hypothermic);
 
                 // Suffocating (SM danger state, with build-specific low breath fallback)
                 snap.IsSuffocating = IsSuffocating(cache.SuffocationSMI, snap.BreathPercent);
@@ -570,22 +607,21 @@ namespace DuplicantStatusBar.Data
                     new API.Experimental.SnapshotEvent(snap));
 
                 // Apply filters (per-dupe, smart filters, role filter)
-                bool filtered = false;
-                string filterReason = null;
-                if (SortFilterPopup.HiddenDupes.Count > 0 && SortFilterPopup.HiddenDupes.Contains(snap.Name))
-                { filtered = true; filterReason = "hiddenDupe"; }
-                else if (SortFilterPopup.AlertsOnly && !snap.HasAnyAlert)
-                { filtered = true; filterReason = "alertsOnly"; }
-                else if (SortFilterPopup.StressedOnly && snap.Tier < StressTier.Stressed)
-                { filtered = true; filterReason = "stressedOnly"; }
-                else if (SortFilterPopup.HiddenRoles.Count > 0)
+                bool hidden = SortFilterPopup.HiddenDupes.Count > 0 && cache.PrefabId != null
+                    && SortFilterPopup.HiddenDupes.Contains(cache.PrefabId.InstanceID);
+                if (hidden) ActiveHiddenDupeCount++;
+                bool roleHidden = false;
+                if (SortFilterPopup.HiddenRoles.Count > 0)
                 {
-                    var resume = go.GetComponent<MinionResume>();
-                    string hat = resume?.CurrentHat ?? "";
-                    if (SortFilterPopup.HiddenRoles.Contains(hat))
-                    { filtered = true; filterReason = "hiddenRole:" + hat; }
+                    string hat = snap.Hat;
+                    roleHidden = SortFilterPopup.HiddenRoles.Contains(hat);
+                    if (roleHidden) hiddenRoleNames.Add(SortFilterPopup.RoleName(hat));
                 }
-
+                string filterReason = hidden ? "hiddenDupe"
+                    : SortFilterPopup.AlertsOnly && !snap.HasAnyAlert ? "alertsOnly"
+                    : SortFilterPopup.StressedOnly && snap.Tier < StressTier.Stressed ? "stressedOnly"
+                    : roleHidden ? "hiddenRole" : null;
+                bool filtered = filterReason != null;
                 if (firstTick && DSBLog.Active && filtered)
                     DSBLog.Log("Filter", $"Dropped '{snap.Name}' — reason={filterReason}");
 
@@ -602,7 +638,7 @@ namespace DuplicantStatusBar.Data
                 DSBLog.Log("Filter", $"Pre-filter={ActiveWorldDupeCount} post-filter={snapshots.Count}" +
                     $" showing=[{allNames}]");
                 if (SortFilterPopup.HiddenDupes.Count > 0)
-                    DSBLog.Log("Filter", $"HiddenDupes stored names: [{string.Join(", ", SortFilterPopup.HiddenDupes)}]");
+                    DSBLog.Log("Filter", $"HiddenDupes stored IDs: [{string.Join(", ", SortFilterPopup.HiddenDupes)}]");
                 firstTick = false;
             }
 
@@ -868,6 +904,8 @@ namespace DuplicantStatusBar.Data
                 mask |= (uint)(1 << (int)AlertType.Scalding);
             if (opts.AlertHypothermia && snap.IsHypothermic)
                 mask |= (uint)(1 << (int)AlertType.Hypothermia);
+            if (opts.AlertLowBodyTemperature && snap.IsBodyCold)
+                mask |= 1u << (int)AlertType.LowBodyTemperature;
             if (opts.AlertIrradiated && snap.IsIrradiated)
                 mask |= (uint)(1 << (int)AlertType.Irradiated);
             if (opts.AlertStarving && snap.IsStarving)
@@ -924,11 +962,7 @@ namespace DuplicantStatusBar.Data
                 case SortOrder.Role:
                     snapshots.Sort((a, b) =>
                     {
-                        var ra = a.Identity?.GetComponent<MinionResume>();
-                        var rb = b.Identity?.GetComponent<MinionResume>();
-                        string ha = ra?.CurrentHat ?? "";
-                        string hb = rb?.CurrentHat ?? "";
-                        int cmp = string.Compare(ha, hb, StringComparison.Ordinal);
+                        int cmp = string.Compare(a.Hat, b.Hat, StringComparison.Ordinal);
                         return cmp != 0 ? cmp :
                             string.Compare(a.Name, b.Name, StringComparison.Ordinal);
                     });

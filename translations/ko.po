@@ -117,8 +117,8 @@ msgid "Scalding"
 msgstr "화상"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.HYPOTHERMIA"
-msgid "Hypothermia"
-msgstr "저체온증"
+msgid "Frostbite"
+msgstr "동상"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.IRRADIATED"
 msgid "Irradiated"
@@ -327,12 +327,12 @@ msgid "Show badge when dupe is overheating."
 msgstr "복제인이 과열될 때 배지를 표시합니다."
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTHYPOTHERMIA.NAME"
-msgid "Hypothermia Alert"
-msgstr "저체온증 경고"
+msgid "Frostbite Alert"
+msgstr "동상 경고"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTHYPOTHERMIA.DESC"
-msgid "Show badge when dupe is freezing."
-msgstr "복제인이 동결될 때 배지를 표시합니다."
+msgid "Show a badge when the environment causes frostbite."
+msgstr "주변의 추위로 동상에 걸리면 배지를 표시합니다."
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTDISEASED.NAME"
 msgid "Disease Alert"
@@ -485,3 +485,79 @@ msgstr "기어 갈림 경고"
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTGRINDINGGEARS.DESC"
 msgid "Show badge when bionic dupe has no gear oil (actively debuffed)."
 msgstr "바이오닉 듀플리칸트에게 기어 오일이 없을 때 (활성 디버프) 배지를 표시합니다."
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT"
+msgid "Equipment:"
+msgstr "장비:"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_SUIT"
+msgid "Suit"
+msgstr "슈트"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_OUTFIT"
+msgid "Outfit"
+msgstr "의상"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_SHOES"
+msgid "Shoes"
+msgstr "신발"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_NONE"
+msgid "none"
+msgstr "없음"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.POPUP_VERTICAL"
+msgid "Vertical layout"
+msgstr "세로 배치"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_MORE_ALERTS"
+msgid "+{0} more"
+msgstr "외 {0}개"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.CATEGORIES.LAYOUT"
+msgid "Layout"
+msgstr "배치"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWSUITEQUIPMENTBADGE.NAME"
+msgid "Suit Equipment Badge"
+msgstr "슈트 착용 배지"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWSUITEQUIPMENTBADGE.DESC"
+msgid "Show a small portrait marker when a dupe is actively wearing a suit-slot item."
+msgstr "복제인이 슈트를 착용하면 초상화에 배지를 표시합니다."
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWEQUIPMENTTOOLTIP.NAME"
+msgid "Equipment In Tooltip"
+msgstr "도움말에 장비 표시"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWEQUIPMENTTOOLTIP.DESC"
+msgid "Show actively equipped suit, outfit, and shoes in the dupe hover tooltip."
+msgstr "초상화에 마우스를 올리면 착용 중인 슈트, 의상, 신발을 표시합니다."
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.DEBUGLOGGING.NAME"
+msgid "Debug Logging"
+msgstr "디버그 로그"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.DEBUGLOGGING.DESC"
+msgid "Write detailed diagnostics to dsb_debug.log (next to Player.log). Enable when troubleshooting, disable for normal play."
+msgstr "Player.log와 같은 폴더의 dsb_debug.log에 자세한 진단 정보를 기록합니다. 문제를 해결할 때만 켜세요."
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.RESETPOSITION.NAME"
+msgid "Reset Bar Position & Filters"
+msgstr "상태 표시줄 위치 및 필터 초기화"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.RESETPOSITION.DESC"
+msgid "Resets the bar to top-center, un-collapses it, and clears all filters. Useful if the bar is off-screen or invisible."
+msgstr "상태 표시줄을 펼쳐 화면 상단 중앙으로 옮기고 모든 필터를 해제합니다. 표시줄이 보이지 않을 때 유용합니다."
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.LOWBODYTEMP"
+msgid "Low body temperature"
+msgstr "체온 저하"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTLOWBODYTEMP.NAME"
+msgid "Low Body Temperature Alert"
+msgstr "체온 저하 경고"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTLOWBODYTEMP.DESC"
+msgid "Show a badge when a duplicant needs to warm up."
+msgstr "복제인이 몸을 따뜻하게 해야 할 때 배지를 표시합니다."

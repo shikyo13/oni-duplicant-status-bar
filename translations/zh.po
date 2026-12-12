@@ -116,8 +116,8 @@ msgid "Scalding"
 msgstr "烫伤"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.HYPOTHERMIA"
-msgid "Hypothermia"
-msgstr "体温过低"
+msgid "Frostbite"
+msgstr "冻伤"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.IRRADIATED"
 msgid "Irradiated"
@@ -356,12 +356,12 @@ msgstr "复制人过热时显示徽章。"
 # Options property strings — Alert Hypothermia
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTHYPOTHERMIA.NAME"
-msgid "Hypothermia Alert"
-msgstr "体温过低警报"
+msgid "Frostbite Alert"
+msgstr "冻伤警报"
 
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTHYPOTHERMIA.DESC"
-msgid "Show badge when dupe is freezing."
-msgstr "复制人体温过低时显示徽章。"
+msgid "Show a badge when the environment causes frostbite."
+msgstr "复制人因环境寒冷而冻伤时显示徽章。"
 
 # Options property strings — Alert Diseased
 
@@ -532,3 +532,79 @@ msgstr "齿轮干磨警报"
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTGRINDINGGEARS.DESC"
 msgid "Show badge when bionic dupe has no gear oil (actively debuffed)."
 msgstr "仿生复制人没有齿轮油 (正在受到减益) 时显示徽章。"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT"
+msgid "Equipment:"
+msgstr "装备："
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_SUIT"
+msgid "Suit"
+msgstr "防护服"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_OUTFIT"
+msgid "Outfit"
+msgstr "服装"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_SHOES"
+msgid "Shoes"
+msgstr "鞋子"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_EQUIPMENT_NONE"
+msgid "none"
+msgstr "无"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.POPUP_VERTICAL"
+msgid "Vertical layout"
+msgstr "垂直排列"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_MORE_ALERTS"
+msgid "+{0} more"
+msgstr "另有 {0} 项"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.CATEGORIES.LAYOUT"
+msgid "Layout"
+msgstr "布局"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWSUITEQUIPMENTBADGE.NAME"
+msgid "Suit Equipment Badge"
+msgstr "防护服徽章"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWSUITEQUIPMENTBADGE.DESC"
+msgid "Show a small portrait marker when a dupe is actively wearing a suit-slot item."
+msgstr "复制人穿着防护服时，在头像上显示徽章。"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWEQUIPMENTTOOLTIP.NAME"
+msgid "Equipment In Tooltip"
+msgstr "在提示框中显示装备"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.SHOWEQUIPMENTTOOLTIP.DESC"
+msgid "Show actively equipped suit, outfit, and shoes in the dupe hover tooltip."
+msgstr "鼠标悬停在头像上时，显示当前穿着的防护服、服装和鞋子。"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.DEBUGLOGGING.NAME"
+msgid "Debug Logging"
+msgstr "调试日志"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.DEBUGLOGGING.DESC"
+msgid "Write detailed diagnostics to dsb_debug.log (next to Player.log). Enable when troubleshooting, disable for normal play."
+msgstr "将详细诊断信息写入与 Player.log 同目录的 dsb_debug.log。仅在排查问题时启用。"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.RESETPOSITION.NAME"
+msgid "Reset Bar Position & Filters"
+msgstr "重置状态栏位置和筛选条件"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.RESETPOSITION.DESC"
+msgid "Resets the bar to top-center, un-collapses it, and clears all filters. Useful if the bar is off-screen or invisible."
+msgstr "展开状态栏并将其移至屏幕顶部中央，同时清除所有筛选条件。状态栏不可见时可使用此功能。"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.ALERTS.LOWBODYTEMP"
+msgid "Low body temperature"
+msgstr "体温过低"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTLOWBODYTEMP.NAME"
+msgid "Low Body Temperature Alert"
+msgstr "低体温警报"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.OPTIONS.ALERTLOWBODYTEMP.DESC"
+msgid "Show a badge when a duplicant needs to warm up."
+msgstr "复制人需要取暖时显示徽章。"

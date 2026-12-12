@@ -42,6 +42,7 @@ namespace DuplicantStatusBar.UI
         private HorizontalLayoutGroup headerHLG;
         private bool firstUpdate = true;
         private bool needsPostLayoutClamp;
+        private bool centerAfterLayout;
         private float filterFullWidth = 80f; // measured at build time, fallback 80px
         private LayoutElement gripLE;
         internal bool isDraggingResize;
@@ -1253,16 +1254,6 @@ namespace DuplicantStatusBar.UI
                 DupeStatusTracker.Update();
                 RefreshWidgets();
 
-                if (needsPostLayoutClamp && barPanel.rect.size.x > 0)
-                {
-                    needsPostLayoutClamp = false;
-                    var before = barPanel.anchoredPosition;
-                    ClampPanelPosition();
-                    var after = barPanel.anchoredPosition;
-                    if (before != after)
-                        DSBLog.Log("Load", $"Post-layout clamp: ({before.x:F1}, {before.y:F1}) -> ({after.x:F1}, {after.y:F1})");
-                }
-
                 if (firstUpdate)
                 {
                     firstUpdate = false;
@@ -1395,13 +1386,26 @@ namespace DuplicantStatusBar.UI
             if (configured != lastConfiguredSize)
             {
                 lastConfiguredSize = configured;
+                needsPostLayoutClamp = true;
             }
 
             if (snaps.Count != lastDupeCount)
+            {
                 lastDupeCount = snaps.Count;
+                needsPostLayoutClamp = true;
+            }
 
             UpdateGridLayout(snaps.Count);
             int size = lastComputedSize;
+            if (needsPostLayoutClamp && !isDraggingResize && barPanel.gameObject.activeInHierarchy
+                && (!centerAfterLayout || snaps.Count > 0 || DupeStatusTracker.ActiveWorldDupeCount > 0))
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(barPanel);
+                if (centerAfterLayout)
+                    barPanel.anchoredPosition = new Vector2((EffectiveCanvasSize().x - barPanel.rect.width) * 0.5f, -5f);
+                ClampPanelPosition();
+                centerAfterLayout = needsPostLayoutClamp = false;
+            }
 
             // Periodic size diagnostic (piggybacks on tracker's 5s Tick interval)
             if (DSBLog.Active && snaps.Count > 0)
@@ -1456,30 +1460,23 @@ namespace DuplicantStatusBar.UI
         internal void ResetToDefaults()
         {
             isCollapsed = false;
-            bool hasActiveDupes = DupeStatusTracker.ActiveWorldDupeCount > 0;
-            int visibleDupeCount = DupeStatusTracker.Snapshots.Count > 0
-                ? DupeStatusTracker.Snapshots.Count
-                : Mathf.Max(0, lastDupeCount);
-            SetActiveIfChanged(scrollViewGO, visibleDupeCount > 0);
-            if (hasActiveDupes)
-                UpdateGridLayout(visibleDupeCount);
-            else
-                HideFilterButton();
+            Vertical = false;
+            verticalBoxes.Clear();
+            worldBoxSizes.Clear();
+            barWidthPx = barHeightPx = -1f;
+            centerAfterLayout = needsPostLayoutClamp = true;
             if (collapseLabel != null) collapseLabel.text = "\u2212";
-            if (barPanel != null && canvasRT != null)
-            {
-                float cx = EffectiveCanvasSize().x * 0.5f;
-                barPanel.anchoredPosition = new Vector2(cx, -5f);
-            }
-            barWidthPx = -1f;
-            barHeightPx = -1f;
+            ResetScrollForWorldChange();
+            // Wait for the tracker to restore any filtered portraits before measuring.
+            updateTimer = 0f;
         }
 
         // ── Persistence ─────────────────────────────────────────
 
         private void SaveState()
         {
-            if (barPanel == null) return;
+            if (barPanel == null || centerAfterLayout) return;
+            PlayerPrefs.SetInt(PVER, 2);
             PlayerPrefs.SetFloat(PX, barPanel.anchoredPosition.x);
             PlayerPrefs.SetFloat(PY, barPanel.anchoredPosition.y);
             PlayerPrefs.SetInt(PC, isCollapsed ? 1 : 0);
@@ -1493,7 +1490,8 @@ namespace DuplicantStatusBar.UI
         {
             if (barPanel == null) return;
             lastConfiguredSize = StatusBarOptions.Instance.PortraitSize;
-            bool isLegacy = !PlayerPrefs.HasKey(PVER);
+            // 2.11 wrote canvas dimensions but sometimes omitted the position version.
+            bool isLegacy = !PlayerPrefs.HasKey(PVER) && !PlayerPrefs.HasKey(PCW);
             var ecv = EffectiveCanvasSize();
             float cvW = ecv.x;
             float cvH = ecv.y;
@@ -1511,6 +1509,7 @@ namespace DuplicantStatusBar.UI
                     // Migrate: old x was offset from center, new x is from left edge
                     x = cvW * 0.5f + x;
                     DSBLog.Log("Load", $"Legacy migration: x adjusted to {x:F1}");
+                    PlayerPrefs.SetFloat(PX, x);
                     PlayerPrefs.SetInt(PVER, 2);
                     PlayerPrefs.Save();
                 }
@@ -1530,18 +1529,11 @@ namespace DuplicantStatusBar.UI
                 }
 
                 barPanel.anchoredPosition = new Vector2(x, y);
-                ClampPanelPosition();
                 needsPostLayoutClamp = true;
-
-                var clamped = barPanel.anchoredPosition;
-                if (clamped.x != x || clamped.y != y)
-                    DSBLog.Log("Load", $"Clamped pos=({x:F1}, {y:F1}) -> ({clamped.x:F1}, {clamped.y:F1})");
             }
             else
             {
-                // No saved position: center the panel
-                barPanel.anchoredPosition = new Vector2(cvW * 0.5f, -5f);
-                needsPostLayoutClamp = true;
+                centerAfterLayout = needsPostLayoutClamp = true;
                 DSBLog.Log("Load", "No saved position, centering");
             }
 
@@ -1551,11 +1543,9 @@ namespace DuplicantStatusBar.UI
             if (isCollapsed && collapseLabel != null)
                 collapseLabel.text = "+";
 
-            // Load new box-mode keys
-            if (PlayerPrefs.HasKey(PW))
-                barWidthPx = PlayerPrefs.GetFloat(PW, -1f);
-            if (PlayerPrefs.HasKey(PH))
-                barHeightPx = PlayerPrefs.GetFloat(PH, -1f);
+            Vertical = PlayerPrefs.GetInt(VerticalKey, 0) == 1;
+            barWidthPx = PlayerPrefs.GetFloat(WidthKey, -1f);
+            barHeightPx = PlayerPrefs.GetFloat(HeightKey, -1f);
 
             DSBLog.Log("Load", $"Final state: pos={barPanel.anchoredPosition}" +
                 $" collapsed={isCollapsed} box={barWidthPx:F0}x{barHeightPx:F0}");

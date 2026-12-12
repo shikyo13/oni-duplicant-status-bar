@@ -140,6 +140,10 @@ namespace DuplicantStatusBar.UI
             ApplyFontForText(filterTMP, filterText);
             filterTMP.text = filterText;
             filterTMP.fontSize = 13;
+            filterTMP.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+            filterTMP.enableAutoSizing = true;
+            filterTMP.fontSizeMin = 8;
+            filterTMP.fontSizeMax = 13;
             filterTMP.color = Color.white;
             filterTMP.alignment = TMPro.TextAlignmentOptions.MidlineLeft;
             filterTMP.raycastTarget = false;
@@ -149,7 +153,7 @@ namespace DuplicantStatusBar.UI
             ftRT.sizeDelta = Vector2.zero;
 
             // Measure translated text and size button to fit
-            filterFullWidth = MeasureFilterWidth();
+            filterFullWidth = MeasureFilterWidth(filterText);
             filterRT.sizeDelta = new Vector2(filterFullWidth, 0f);
             hlg.padding = new RectOffset((int)(filterFullWidth + 6f), 6, 3, 3);
 
@@ -309,12 +313,13 @@ namespace DuplicantStatusBar.UI
             var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
             var pixels = new Color32[sz * sz];
 
-            // Two / lines near bottom-right corner.
+            // Three high-contrast strokes on a shaded corner.
             // In texture space (y=0 bottom): / lines follow x - y = constant.
             // Bottom-right corner is (sz-1, 0) where x-y = sz-1.
-            float c1 = sz * 0.7f;   // shorter line, closer to corner
-            float c2 = sz * 0.35f;  // longer line, further from corner
-            float hw = 1.2f;        // half-width for anti-aliasing
+            float c1 = sz * 0.70f;
+            float c2 = sz * 0.47f;
+            float c3 = sz * 0.24f;
+            float hw = 2.2f;        // half-width for anti-aliasing
 
             for (int y = 0; y < sz; y++)
             {
@@ -322,7 +327,7 @@ namespace DuplicantStatusBar.UI
                 {
                     float diag = x - y;
                     float d1 = Mathf.Abs(diag - c1);
-                    float d2 = Mathf.Abs(diag - c2);
+                    float d2 = Mathf.Min(Mathf.Abs(diag - c2), Mathf.Abs(diag - c3));
                     float a = Mathf.Max(
                         Mathf.Clamp01(1f - d1 / hw),
                         Mathf.Clamp01(1f - d2 / hw));
@@ -331,8 +336,8 @@ namespace DuplicantStatusBar.UI
                     if (x < 2 || x > sz - 3 || y < 2 || y > sz - 3)
                         a = 0f;
 
-                    pixels[y * sz + x] = new Color32(180, 180, 180,
-                        (byte)(a * 220));
+                    pixels[y * sz + x] = diag < sz * 0.12f ? default :
+                        Color32.Lerp(new Color32(26, 27, 42, 172), new Color32(255, 245, 218, 255), a);
                 }
             }
 
@@ -342,10 +347,10 @@ namespace DuplicantStatusBar.UI
                 new Rect(0, 0, sz, sz), new Vector2(1f, 0f));
         }
 
-        private float MeasureFilterWidth()
+        private float MeasureFilterWidth(string label)
         {
             if (filterTMP == null) return 80f;
-            float textW = filterTMP.GetPreferredValues((string)DSB.UI.POPUP_SORTFILTER).x;
+            float textW = filterTMP.GetPreferredValues(label).x;
             return Mathf.Max(40f, Mathf.Ceil(textW + 8f));
         }
     }

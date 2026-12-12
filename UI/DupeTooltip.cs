@@ -15,6 +15,7 @@ namespace DuplicantStatusBar.UI
         private static TMPro.TextMeshProUGUI tooltipText;
         private static RectTransform tooltipRT;
         private static RectTransform activeAnchor;
+        private static readonly Vector3[] corners = new Vector3[4];
         private static MinionIdentity activeIdentity;
         private static readonly StringBuilder sb = new StringBuilder(256);
 
@@ -23,6 +24,8 @@ namespace DuplicantStatusBar.UI
         private static TMPro.TextMeshProUGUI[] alertTexts;
         private static AlertType[] activeAlertTypes;
         private static int activeAlertCount;
+        private static API.Experimental.AlertRegistration[] customSlots;
+        private static TMPro.TextMeshProUGUI overflowText;
         private static float[] alertTimers;
 
         // Animation state
@@ -73,6 +76,7 @@ namespace DuplicantStatusBar.UI
             alertTexts = new TMPro.TextMeshProUGUI[MAX_ALERT_SLOTS];
             activeAlertTypes = new AlertType[MAX_ALERT_SLOTS];
             alertTimers = new float[MAX_ALERT_SLOTS];
+            customSlots = new API.Experimental.AlertRegistration[MAX_ALERT_SLOTS];
 
             for (int i = 0; i < MAX_ALERT_SLOTS; i++)
             {
@@ -98,6 +102,15 @@ namespace DuplicantStatusBar.UI
                 alertTexts[i] = tmp;
             }
 
+            var more = new GameObject("MoreAlerts");
+            more.transform.SetParent(panel.transform, false);
+            overflowText = more.AddComponent<TMPro.TextMeshProUGUI>();
+            overflowText.fontSize = 13;
+            overflowText.color = ColorUtil.TextMuted;
+            overflowText.raycastTarget = false;
+            overflowText.richText = false;
+            more.SetActive(false);
+
             driverComponent = panel.AddComponent<TooltipAnimationDriver>();
             driverComponent.enabled = false;
 
@@ -118,7 +131,10 @@ namespace DuplicantStatusBar.UI
             tooltipGO.transform.SetAsLastSibling();
 
             sb.Clear();
-            sb.AppendLine($"<b>{snap.Name}</b>");
+            sb.Append($"<b>{snap.Name}</b>");
+            int namesake = DupeStatusTracker.NameIndex(snap);
+            if (namesake > 0) sb.Append(" #").Append(namesake);
+            sb.AppendLine();
             var task = string.IsNullOrEmpty(snap.ChoreDescription)
                 ? (string)DSB.UI.TOOLTIP_IDLE
                 : snap.ChoreDescription;
@@ -220,53 +236,49 @@ namespace DuplicantStatusBar.UI
             int slot = 0;
             overjoyedSlot = -1;
 
-            foreach (var alert in DupeSnapshot.AlertPriority)
+            var order = new AlertOrder(snap.AlertMask, snap.CustomAlerts);
+            int extra = 0;
+            while (order.Next(out var alert, out var custom))
             {
-                if (slot >= MAX_ALERT_SLOTS) break;
-                if (!snap.HasAlert(alert)) continue;
-
-                string alertLabel = alert == AlertType.Stuck && snap.StuckReason == StuckReason.BedUnreachable
-                    ? (string)DSB.ALERTS.BEDUNREACHABLE : AlertLabel(alert);
-                if (!sameSubject || slot >= activeAlertCount || activeAlertTypes[slot] != alert)
+                if (slot == MAX_ALERT_SLOTS)
+                {
+                    extra++;
+                    continue;
+                }
+                string label = custom != null ? custom.DisplayName :
+                    alert == AlertType.Stuck && snap.StuckReason == StuckReason.BedUnreachable
+                        ? (string)DSB.ALERTS.BEDUNREACHABLE : AlertLabel(alert);
+                if (!sameSubject || slot >= activeAlertCount || activeAlertTypes[slot] != alert ||
+                    customSlots[slot] != custom)
                     alertTimers[slot] = 0f;
-                alertTexts[slot].gameObject.SetActive(true);
-                alertTexts[slot].color = Color.white;
-                StatusBarScreen.ApplyFontForText(alertTexts[slot], alertLabel);
-                alertTexts[slot].text = alertLabel;
+
+                var tmp = alertTexts[slot];
+                tmp.gameObject.SetActive(true);
+                StatusBarScreen.ApplyFontForText(tmp, label);
+                tmp.text = label;
+                tmp.color = custom?.BaseColor ?? LabelColor(alert);
+                if (alert != AlertType.Overjoyed)
+                    tmp.fontMaterial.SetColor(TMPro.ShaderUtilities.ID_GlowColor, tmp.color);
                 activeAlertTypes[slot] = alert;
-
-                if (alert == AlertType.Overjoyed)
-                    overjoyedSlot = slot;
-
+                customSlots[slot] = custom;
+                if (alert == AlertType.Overjoyed) overjoyedSlot = slot;
                 slot++;
             }
-            // Custom alert tooltip slots
-            if (snap.CustomAlerts != null)
+            overflowText.gameObject.SetActive(extra > 0);
+            if (extra > 0)
             {
-                var active = API.Internal.AlertRegistry.GetActiveCustomAlerts(snap.CustomAlerts);
-                if (active != null)
-                {
-                    foreach (var reg in active)
-                    {
-                        if (slot >= MAX_ALERT_SLOTS) break;
-                        string customLabel = reg.DisplayName;
-                        alertTexts[slot].gameObject.SetActive(true);
-                        StatusBarScreen.ApplyFontForText(alertTexts[slot], customLabel);
-                        alertTexts[slot].text = customLabel;
-                        alertTexts[slot].color = reg.BaseColor;
-                        alertTexts[slot].fontMaterial.SetColor(TMPro.ShaderUtilities.ID_GlowColor, reg.BaseColor);
-                        alertTexts[slot].fontMaterial.SetFloat(TMPro.ShaderUtilities.ID_GlowPower, 0.4f);
-                        activeAlertTypes[slot] = AlertType.None;
-                        alertTimers[slot] = 0f;
-                        slot++;
-                    }
-                }
+                string more = string.Format((string)DSB.UI.TOOLTIP_MORE_ALERTS, extra);
+                StatusBarScreen.ApplyFontForText(overflowText, more);
+                overflowText.text = more;
             }
             activeAlertCount = slot;
 
             // Deactivate unused slots
             for (int i = slot; i < MAX_ALERT_SLOTS; i++)
+            {
                 alertTexts[i].gameObject.SetActive(false);
+                customSlots[i] = null;
+            }
 
             // Blank line separator before alert section
             if (activeAlertCount > 0)
@@ -285,22 +297,20 @@ namespace DuplicantStatusBar.UI
             driverComponent.enabled = activeAlertCount > 0;
 
             // Position below anchor widget
-            Vector3[] corners = new Vector3[4];
             anchor.GetWorldCorners(corners);
             float cx = (corners[0].x + corners[2].x) * 0.5f;
             float bot = corners[0].y;
             tooltipRT.position = new Vector3(cx, bot - 4f, 0f);
 
             // Clamp to screen bounds
-            Canvas.ForceUpdateCanvases();
-            Vector3[] ttCorners = new Vector3[4];
-            tooltipRT.GetWorldCorners(ttCorners);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(tooltipRT);
+            tooltipRT.GetWorldCorners(corners);
 
             Vector3 pos = tooltipRT.position;
-            if (ttCorners[0].x < 0f) pos.x -= ttCorners[0].x;
-            if (ttCorners[2].x > Screen.width) pos.x -= (ttCorners[2].x - Screen.width);
-            if (ttCorners[0].y < 0f) pos.y -= ttCorners[0].y;
-            if (ttCorners[2].y > Screen.height) pos.y -= (ttCorners[2].y - Screen.height);
+            if (corners[0].x < 0f) pos.x -= corners[0].x;
+            if (corners[2].x > Screen.width) pos.x -= (corners[2].x - Screen.width);
+            if (corners[0].y < 0f) pos.y -= corners[0].y;
+            if (corners[2].y > Screen.height) pos.y -= (corners[2].y - Screen.height);
             tooltipRT.position = pos;
         }
 
@@ -362,6 +372,8 @@ namespace DuplicantStatusBar.UI
             tooltipRT = null;
             driverComponent = null;
             activeAlertTypes = null;
+            customSlots = null;
+            overflowText = null;
             alertTimers = null;
         }
 
@@ -389,13 +401,20 @@ namespace DuplicantStatusBar.UI
                 alertTimers[slot] += dt;
                 var tmp = alertTexts[slot];
 
-                // Custom labels use their registered color, not the None effect.
-                if (activeAlertTypes[slot] == AlertType.None) continue;
+                var custom = customSlots[slot];
+                if (custom != null)
+                {
+                    // Keep the label fully legible and pulse its glow in sync with the badge.
+                    var mat = tmp.fontMaterial;
+                    float pulse = AlertEffects.CustomPulse(custom, Time.unscaledTime);
+                    mat.SetFloat(TMPro.ShaderUtilities.ID_GlowPower, custom.GlowIntensity * (0.4f + 0.6f * pulse));
+                    continue;
+                }
 
                 if (slot == overjoyedSlot)
                     AnimateRainbowSlot(tmp);
                 else
-                    AnimateAlertSlot(tmp, activeAlertTypes[slot], alertTimers[slot]);
+                    AnimateAlertSlot(tmp, alertTimers[slot]);
             }
         }
 
@@ -460,45 +479,18 @@ namespace DuplicantStatusBar.UI
                 0.4f + 0.2f * Mathf.Sin(rainbowPulse));
         }
 
-        private static void AnimateAlertSlot(TMPro.TextMeshProUGUI tmp,
-            AlertType type, float timer)
+        private static Color LabelColor(AlertType type)
         {
-            var fx = AlertEffects.Get(type);
+            if (type == AlertType.Overjoyed) return Color.white;
+            Color.RGBToHSV(AlertEffects.GetColor(type), out float h, out float s, out float v);
+            return Color.HSVToRGB(h, s, Mathf.Max(v, 0.85f));
+        }
 
-            // Static full-brightness color — no alpha animation (was hard to read)
-            // Brighten the base color slightly to ensure readability on dark tooltip bg
-            Color.RGBToHSV(fx.BaseColor, out float h, out float s, out float v);
-            v = Mathf.Max(v, 0.85f); // floor brightness at 85%
-            Color bright = Color.HSVToRGB(h, s, v);
-
-            SafeForceMeshUpdate(tmp);
-            var textInfo = tmp.textInfo;
-
-            var color32 = new Color32(
-                (byte)(bright.r * 255f), (byte)(bright.g * 255f),
-                (byte)(bright.b * 255f), 255);
-
-            for (int i = 0; i < textInfo.characterCount; i++)
-            {
-                var charInfo = textInfo.characterInfo[i];
-                if (!charInfo.isVisible) continue;
-
-                int matIdx = charInfo.materialReferenceIndex;
-                int vertIdx = charInfo.vertexIndex;
-                var colors = textInfo.meshInfo[matIdx].colors32;
-                colors[vertIdx + 0] = color32;
-                colors[vertIdx + 1] = color32;
-                colors[vertIdx + 2] = color32;
-                colors[vertIdx + 3] = color32;
-            }
-
-            tmp.UpdateVertexData(TMPro.TMP_VertexDataUpdateFlags.Colors32);
-
-            // Subtle glow pulse — much gentler than before
+        private static void AnimateAlertSlot(TMPro.TextMeshProUGUI tmp, float timer)
+        {
+            // Regular labels have a fixed color. Only the rainbow needs per-glyph updates.
             float glowPulse = 0.3f + 0.1f * Mathf.Sin(timer * 2f);
-            var mat = tmp.fontMaterial;
-            mat.SetColor(TMPro.ShaderUtilities.ID_GlowColor, bright);
-            mat.SetFloat(TMPro.ShaderUtilities.ID_GlowPower, glowPulse);
+            tmp.fontMaterial.SetFloat(TMPro.ShaderUtilities.ID_GlowPower, glowPulse);
         }
 
         private static string AlertLabel(AlertType alert)
@@ -508,6 +500,7 @@ namespace DuplicantStatusBar.UI
                 case AlertType.Suffocating:   return DSB.ALERTS.SUFFOCATING;
                 case AlertType.LowHP:         return DSB.ALERTS.LOWHEALTH;
                 case AlertType.Scalding:      return DSB.ALERTS.SCALDING;
+                case AlertType.LowBodyTemperature: return DSB.ALERTS.LOWBODYTEMP;
                 case AlertType.Hypothermia:   return DSB.ALERTS.HYPOTHERMIA;
                 case AlertType.Irradiated:    return DSB.ALERTS.IRRADIATED;
                 case AlertType.Starving:      return DSB.ALERTS.STARVING;

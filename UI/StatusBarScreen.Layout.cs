@@ -16,6 +16,21 @@ namespace DuplicantStatusBar.UI
                 LayoutRebuilder.MarkLayoutForRebuild(barPanel);
         }
 
+        private float HeaderHeight => headerRT != null && headerRT.rect.height > 0
+            ? headerRT.rect.height : 20f;
+        private int ConfiguredPortraitSize => Mathf.Clamp(StatusBarOptions.Instance.PortraitSize, MIN_CARD_SIZE, 96);
+        private int ColumnLimit => Vertical ? 1 : StatusBarOptions.Instance.MaxDupesPerRow;
+        private bool SingleColumnScrolls => lastDupeCount > AutoRowLimit();
+
+        private int AutoRowLimit()
+        {
+            var opts = StatusBarOptions.Instance;
+            int size = ConfiguredPortraitSize;
+            float space = EffectiveCanvasSize().y - HeaderHeight - 5f - BoxLayoutCalculator.TopPadding(size);
+            int fit = Mathf.Max(1, Mathf.FloorToInt(space / (size + 26)));
+            return opts.MaxBarRows > 0 ? Mathf.Min(fit, Mathf.Clamp(opts.MaxBarRows, 1, 20)) : fit;
+        }
+
         private void UpdateGridLayout(int dupeCount)
         {
             if (dupeCount <= 0)
@@ -26,6 +41,13 @@ namespace DuplicantStatusBar.UI
 
             var opts = StatusBarOptions.Instance;
             float canvasW = EffectiveCanvasSize().x;
+            // Also repair old undersized constraints on load and after option changes.
+            bool box = barWidthPx > 0 && barHeightPx > 0;
+            int minimum = box ? MIN_CARD_SIZE : ConfiguredPortraitSize;
+            if (barWidthPx > 0)
+                barWidthPx = Mathf.Max(barWidthPx, BoxLayoutCalculator.MinimumWidth(minimum, box || SingleColumnScrolls));
+            if (barHeightPx > 0)
+                barHeightPx = Mathf.Max(barHeightPx, BoxLayoutCalculator.MinimumHeight(minimum, HeaderHeight));
             ApplyPanelSizeConstraints(!isCollapsed);
             if (scrollViewGO != null)
                 SetActiveIfChanged(scrollViewGO, !isCollapsed);
@@ -41,10 +63,10 @@ namespace DuplicantStatusBar.UI
             if (wConstrained && hConstrained)
             {
                 // BOX MODE: derive card size from bounding box
-                float headerH = headerRT != null ? headerRT.rect.height : 20f;
-                DeriveLayout(barWidthPx, barHeightPx - headerH, dupeCount, opts.MaxDupesPerRow,
+                float headerH = HeaderHeight;
+                DeriveLayout(barWidthPx, barHeightPx - headerH, dupeCount, ColumnLimit,
                     out size, out cols, out needsScroll, out flowVertical);
-                cols = ApplyColumnLimit(cols, dupeCount, opts);
+                cols = ApplyColumnLimit(cols, dupeCount);
             }
             else if (wConstrained)
             {
@@ -52,7 +74,7 @@ namespace DuplicantStatusBar.UI
                 size = Mathf.Clamp(opts.PortraitSize, MIN_CARD_SIZE, 96);
                 int cellW = size + 10;
                 int fitCols = Mathf.Max(1, Mathf.FloorToInt((barWidthPx - 8 + 4) / (cellW + 4)));
-                cols = ApplyColumnLimit(Mathf.Clamp(fitCols, 1, dupeCount), dupeCount, opts);
+                cols = ApplyColumnLimit(Mathf.Clamp(fitCols, 1, dupeCount), dupeCount);
                 needsScroll = false;
                 flowVertical = false;
             }
@@ -61,11 +83,9 @@ namespace DuplicantStatusBar.UI
                 // HEIGHT-ONLY: PortraitSize cards, derive visible rows from height
                 size = Mathf.Clamp(opts.PortraitSize, MIN_CARD_SIZE, 96);
                 int cellH = size + 22;
-                float headerH = headerRT != null ? headerRT.rect.height : 20f;
+                float headerH = HeaderHeight;
                 float contentH = barHeightPx - headerH;
-                int cardSzTmp = size + 4;
-                float badgeTmp = Mathf.Max(9f, cardSzTmp * 0.28f);
-                int padTopTmp = Mathf.Max(4, Mathf.CeilToInt(badgeTmp * 0.35f));
+                int padTopTmp = BoxLayoutCalculator.TopPadding(size);
                 int visibleRows = Mathf.Max(1, Mathf.FloorToInt(
                     (contentH - padTopTmp - 4 + 4) / (cellH + 4)));
                 cols = Mathf.CeilToInt((float)dupeCount / visibleRows);
@@ -73,7 +93,7 @@ namespace DuplicantStatusBar.UI
                 int cellW = size + 10;
                 float layoutW = GetMaxAutoWidth(canvasW, opts);
                 int maxFitCols = Mathf.Max(1, Mathf.FloorToInt((layoutW - 8 + 4) / (cellW + 4)));
-                cols = ApplyColumnLimit(Mathf.Clamp(cols, 1, Mathf.Min(maxFitCols, dupeCount)), dupeCount, opts);
+                cols = ApplyColumnLimit(Mathf.Clamp(cols, 1, Mathf.Min(maxFitCols, dupeCount)), dupeCount);
                 int actualRows = Mathf.CeilToInt((float)dupeCount / cols);
                 needsScroll = actualRows > visibleRows;
                 flowVertical = false;
@@ -85,7 +105,7 @@ namespace DuplicantStatusBar.UI
                 int totalW_auto = size + 10;
                 float layoutW = GetMaxAutoWidth(canvasW, opts);
                 int fitCols = Mathf.Max(1, Mathf.FloorToInt((layoutW - 8 + 4) / (totalW_auto + 4)));
-                cols = ApplyColumnLimit(Mathf.Min(fitCols, dupeCount), dupeCount, opts);
+                cols = ApplyColumnLimit(Mathf.Min(fitCols, dupeCount), dupeCount);
                 needsScroll = false;
                 flowVertical = false;
             }
@@ -96,18 +116,11 @@ namespace DuplicantStatusBar.UI
             int totalH = size + 22;
             grid.cellSize = new Vector2(totalW, totalH);
 
-            int cardSz = size + 4;
-            float badgeSize = Mathf.Max(9f, cardSz * 0.28f);
-            int badgeOverflow = Mathf.CeilToInt(badgeSize * 0.35f);
-            grid.padding = new RectOffset(4, 4, Mathf.Max(4, badgeOverflow), 4);
-
-            grid.constraintCount = Mathf.Max(1, cols);
+            int padding = BoxLayoutCalculator.TopPadding(size);
+            // Assigning even an equal RectOffset invalidates the whole grid.
+            if (grid.padding.top != padding)
+                grid.padding = new RectOffset(4, 4, padding, 4);
             int rows = Mathf.CeilToInt((float)dupeCount / cols);
-
-            // Flow direction
-            grid.startAxis = flowVertical
-                ? GridLayoutGroup.Axis.Vertical
-                : GridLayoutGroup.Axis.Horizontal;
 
             // Viewport dimensions
             int spacing = (int)grid.spacing.y;
@@ -117,7 +130,7 @@ namespace DuplicantStatusBar.UI
             if (hConstrained)
             {
                 int fitRows = Mathf.Max(1, Mathf.FloorToInt(
-                    (barHeightPx - (headerRT != null ? headerRT.rect.height : 20f)
+                    (barHeightPx - HeaderHeight
                      - grid.padding.top - grid.padding.bottom + spacing) / (totalH + spacing)));
                 if (rows > fitRows || needsScroll)
                 {
@@ -125,24 +138,25 @@ namespace DuplicantStatusBar.UI
                     needsScroll = rows > displayRows;
                 }
             }
-            displayRows = ApplyRowLimit(displayRows, rows, opts, ref needsScroll,
+            displayRows = ApplyRowLimit(displayRows, rows, ref needsScroll,
                 !hConstrained);
 
             if (needsScroll && wConstrained)
             {
                 cols = Mathf.Min(cols, BoxLayoutCalculator.FitColumns(barWidthPx, size, true));
                 rows = Mathf.CeilToInt((float)dupeCount / cols);
-                grid.constraintCount = cols;
-                grid.startAxis = rows > cols ? GridLayoutGroup.Axis.Vertical : GridLayoutGroup.Axis.Horizontal;
+                flowVertical = rows > cols;
             }
+            grid.constraintCount = cols;
+            grid.startAxis = flowVertical ? GridLayoutGroup.Axis.Vertical : GridLayoutGroup.Axis.Horizontal;
 
             float viewH = displayRows * (totalH + spacing) - spacing
                          + grid.padding.top + grid.padding.bottom;
             float viewW = cols * totalW + Mathf.Max(0, cols - 1) * hSpacing
                         + grid.padding.left + grid.padding.right;
             if (needsScroll) viewW += 12f;
-            if (wConstrained) viewW = barWidthPx;
-            if (hConstrained) viewH = barHeightPx - (headerRT != null ? headerRT.rect.height : 20f);
+            viewW = wConstrained ? barWidthPx : Mathf.Max(46f, viewW);
+            if (hConstrained) viewH = barHeightPx - HeaderHeight;
 
             scrollViewLayout.preferredHeight = Mathf.Max(0, viewH);
             scrollViewLayout.preferredWidth = viewW;
@@ -151,29 +165,8 @@ namespace DuplicantStatusBar.UI
                 scrollRect.viewport.offsetMax = new Vector2(needsScroll ? -12f : 0f, 0f);
             SetActiveIfChanged(scrollbarGO, needsScroll);
 
-            // Filter button: full text -> compact arrow -> hidden
-            // Full text needs room for the measured button width + title + margins
-            float gripW = gripLE != null ? gripLE.preferredWidth : 40f;
-            float fullTextMinW = filterFullWidth + gripW + 34f; // button + title + collapse(16) + spacing/margins(18)
-            if (filterBtnGO != null && !isCollapsed)
-            {
-                if (viewW >= fullTextMinW)
-                {
-                    ShowFullFilterButton();
-                }
-                else if (viewW >= 100f)
-                {
-                    ShowCompactFilterButton();
-                }
-                else
-                {
-                    HideFilterButton();
-                }
-            }
-            else if (filterBtnGO != null)
-            {
-                HideFilterButton();
-            }
+            if (isCollapsed) HideFilterButton();
+            else UpdateFilterButton(viewW);
         }
 
         private void ApplyEmptyLayout(bool keepFilterAvailable)
@@ -201,74 +194,77 @@ namespace DuplicantStatusBar.UI
             if (scrollViewGO != null)
                 SetActiveIfChanged(scrollViewGO, false);
             if (keepFilterAvailable && !isCollapsed)
-                ShowFullFilterButton();
+                UpdateFilterButton(float.PositiveInfinity);
             else
                 HideFilterButton();
             MarkBarLayoutForRebuild();
         }
 
-        private void ShowFullFilterButton()
-        {
-            if (filterBtnGO == null) return;
-            var fRT = filterBtnGO.GetComponent<RectTransform>();
-            SetActiveIfChanged(filterBtnGO, true);
-            if (filterTMP != null)
-                filterTMP.text = (string)DSB.UI.POPUP_SORTFILTER;
-            if (fRT != null)
-                fRT.sizeDelta = new Vector2(filterFullWidth, 0f);
-            if (headerHLG != null)
-            {
-                var pad = headerHLG.padding;
-                headerHLG.padding = new RectOffset((int)(filterFullWidth + 6f), pad.right, pad.top, pad.bottom);
-            }
-        }
+        private int lastFilterCount = -1;
+        private string fullFilterText;
+        private string compactFilterText;
 
-        private void ShowCompactFilterButton()
+        private void UpdateFilterButton(float width)
         {
             if (filterBtnGO == null) return;
-            var fRT = filterBtnGO.GetComponent<RectTransform>();
-            SetActiveIfChanged(filterBtnGO, true);
-            if (filterTMP != null)
-                filterTMP.text = "\u25BC";
-            if (fRT != null)
-                fRT.sizeDelta = new Vector2(20f, 0f);
-            if (headerHLG != null)
+            int count = SortFilterPopup.ActiveFilterCount;
+            if (lastFilterCount != count)
             {
-                var pad = headerHLG.padding;
-                headerHLG.padding = new RectOffset(26, pad.right, pad.top, pad.bottom);
+                lastFilterCount = count;
+                fullFilterText = (string)DSB.UI.POPUP_SORTFILTER + (count > 0 ? $" ({count})" : "");
+                compactFilterText = count > 0 ? $"▼{count}" : "▼";
+                filterFullWidth = MeasureFilterWidth(fullFilterText);
+                filterTMP.color = count > 0 ? ColorUtil.Hex(ColorUtil.Gold) : Color.white;
             }
+
+            float titleWidth = gripLE.preferredWidth;
+            bool full = width >= filterFullWidth + titleWidth + 34f;
+            bool title = full || width >= titleWidth + 58f;
+            // Reserve both controls even in a 46-unit box. The free space
+            // between the buttons is still a draggable part of the header.
+            float left = title ? 6f : 2f;
+            float buttonWidth = full ? filterFullWidth : 22f;
+            SetActiveIfChanged(filterBtnGO, true);
+            SetActiveIfChanged(gripLE.gameObject, title);
+            string text = full ? fullFilterText : compactFilterText;
+            if (filterTMP.text != text) filterTMP.text = text;
+            var rt = (RectTransform)filterBtnGO.transform;
+            rt.anchoredPosition = new Vector2(left, 0f);
+            rt.sizeDelta = new Vector2(buttonWidth, 0f);
+            SetHeaderPadding(Mathf.CeilToInt(left + buttonWidth + 2f), title ? 6 : 2);
         }
 
         private void HideFilterButton()
         {
-            if (filterBtnGO != null)
-                SetActiveIfChanged(filterBtnGO, false);
-            ResetHeaderFilterPadding();
+            if (filterBtnGO != null) SetActiveIfChanged(filterBtnGO, false);
+            if (gripLE != null) SetActiveIfChanged(gripLE.gameObject, true);
+            SetHeaderPadding(6, 6);
         }
 
-        private void ResetHeaderFilterPadding()
+        private void SetHeaderPadding(int left, int right)
         {
             if (headerHLG == null) return;
             var pad = headerHLG.padding;
-            headerHLG.padding = new RectOffset(6, pad.right, pad.top, pad.bottom);
+            if (left != pad.left || right != pad.right)
+                headerHLG.padding = new RectOffset(left, right, pad.top, pad.bottom);
         }
 
-        private static int ApplyColumnLimit(int cols, int dupeCount, StatusBarOptions opts)
+        private int ApplyColumnLimit(int cols, int dupeCount)
         {
             int maxDupes = Mathf.Max(1, dupeCount);
             int limited = Mathf.Clamp(cols, 1, maxDupes);
-            if (opts.MaxDupesPerRow > 0)
-                limited = Mathf.Min(limited, Mathf.Clamp(opts.MaxDupesPerRow, 1, 100));
+            if (ColumnLimit > 0)
+                limited = Mathf.Min(limited, Mathf.Clamp(ColumnLimit, 1, 100));
             return Mathf.Clamp(limited, 1, maxDupes);
         }
 
-        private static int ApplyRowLimit(int displayRows, int totalRows,
-            StatusBarOptions opts, ref bool needsScroll, bool honorMaxRows)
+        private int ApplyRowLimit(int displayRows, int totalRows,
+            ref bool needsScroll, bool honorMaxRows)
         {
             int limitedRows = Mathf.Max(1, displayRows);
-            if (honorMaxRows && opts.MaxBarRows > 0)
+            if (honorMaxRows)
             {
-                int maxRows = Mathf.Clamp(opts.MaxBarRows, 1, 20);
+                int maxRows = AutoRowLimit();
                 if (limitedRows > maxRows)
                     limitedRows = maxRows;
                 if (totalRows > maxRows)
@@ -302,7 +298,7 @@ namespace DuplicantStatusBar.UI
                 return;
             }
 
-            float headerH = headerRT != null ? headerRT.rect.height : 20f;
+            float headerH = HeaderHeight;
             var opts = StatusBarOptions.Instance;
             float canvasW = EffectiveCanvasSize().x;
 
@@ -314,9 +310,9 @@ namespace DuplicantStatusBar.UI
             if (wCon && hCon)
             {
                 // Box mode
-                DeriveLayout(constraintW, constraintH - headerH, N, opts.MaxDupesPerRow,
+                DeriveLayout(constraintW, constraintH - headerH, N, ColumnLimit,
                     out sz, out c, out scroll, out _);
-                c = ApplyColumnLimit(c, N, opts);
+                c = ApplyColumnLimit(c, N);
             }
             else if (wCon)
             {
@@ -326,7 +322,7 @@ namespace DuplicantStatusBar.UI
                 c = Mathf.Clamp(
                     Mathf.Max(1, Mathf.FloorToInt((constraintW - 8 + 4) / (cellW + 4))),
                     1, N);
-                c = ApplyColumnLimit(c, N, opts);
+                c = ApplyColumnLimit(c, N);
                 scroll = false;
             }
             else if (hCon)
@@ -334,9 +330,7 @@ namespace DuplicantStatusBar.UI
                 // Height-only
                 sz = Mathf.Clamp(opts.PortraitSize, MIN_CARD_SIZE, 96);
                 int cellH = sz + 22;
-                int cardSzTmp = sz + 4;
-                float badgeTmp = Mathf.Max(9f, cardSzTmp * 0.28f);
-                int padTopTmp = Mathf.Max(4, Mathf.CeilToInt(badgeTmp * 0.35f));
+                int padTopTmp = BoxLayoutCalculator.TopPadding(sz);
                 int visRows = Mathf.Max(1, Mathf.FloorToInt(
                     (constraintH - headerH - padTopTmp - 4 + 4) / (cellH + 4)));
                 c = Mathf.CeilToInt((float)N / visRows);
@@ -344,7 +338,7 @@ namespace DuplicantStatusBar.UI
                 float layoutW = GetMaxAutoWidth(canvasW, opts);
                 int maxFit = Mathf.Max(1, Mathf.FloorToInt((layoutW - 8 + 4) / (cellW + 4)));
                 c = Mathf.Clamp(c, 1, Mathf.Min(maxFit, N));
-                c = ApplyColumnLimit(c, N, opts);
+                c = ApplyColumnLimit(c, N);
                 int actualRows = Mathf.CeilToInt((float)N / c);
                 scroll = actualRows > visRows;
             }
@@ -357,15 +351,13 @@ namespace DuplicantStatusBar.UI
                 c = Mathf.Min(
                     Mathf.Max(1, Mathf.FloorToInt((layoutW - 8 + 4) / (cellW + 4))),
                     N);
-                c = ApplyColumnLimit(c, N, opts);
+                c = ApplyColumnLimit(c, N);
                 scroll = false;
             }
 
             int tW = sz + 10, tH = sz + 22;
             int r = Mathf.CeilToInt((float)N / c);
-            int cardSz2 = sz + 4;
-            float badge = Mathf.Max(9f, cardSz2 * 0.28f);
-            int padTop = Mathf.Max(4, Mathf.CeilToInt(badge * 0.35f));
+            int padTop = BoxLayoutCalculator.TopPadding(sz);
 
             int displayR = r;
             if (hCon)
@@ -379,12 +371,12 @@ namespace DuplicantStatusBar.UI
                     scroll = r > displayR;
                 }
             }
-            displayR = ApplyRowLimit(displayR, r, opts, ref scroll, !hCon);
+            displayR = ApplyRowLimit(displayR, r, ref scroll, !hCon);
 
             contentW = c * tW + Mathf.Max(0, c - 1) * 4 + 4 + 4;
             if (scroll) contentW += 12f;
             contentH = displayR * (tH + 4) - 4 + padTop + 4;
-            if (wCon) contentW = constraintW;
+            contentW = wCon ? constraintW : Mathf.Max(46f, contentW);
             if (hCon) contentH = Mathf.Max(0, constraintH - headerH);
         }
 
@@ -396,7 +388,7 @@ namespace DuplicantStatusBar.UI
         internal float GetCurrentBoxHeight()
         {
             return scrollViewLayout != null
-                ? scrollViewLayout.preferredHeight + (headerRT != null ? headerRT.rect.height : 20f)
+                ? scrollViewLayout.preferredHeight + HeaderHeight
                 : 100f;
         }
     }
