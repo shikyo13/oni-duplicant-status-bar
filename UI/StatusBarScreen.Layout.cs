@@ -20,7 +20,11 @@ namespace DuplicantStatusBar.UI
         // previous size until the canvas finishes arranging the header.
         private const int FilterRowHeight = 18;
         private bool stackedHeader;
-        private float titleWidth;
+        private TMPro.TextMeshProUGUI gripTMP;
+        private LayoutElement collapseLE;
+        private HeaderHint headerHint;
+        private string headerText, shortHeaderText;
+        private float titleWidth, titleTextWidth;
         private float HeaderHeight => BoxLayoutCalculator.HeaderRowHeight + (stackedHeader ? FilterRowHeight : 0);
         private int ConfiguredPortraitSize => Mathf.Clamp(StatusBarOptions.Instance.PortraitSize, MIN_CARD_SIZE, 96);
         private int ColumnLimit => Vertical ? 1 : StatusBarOptions.Instance.MaxDupesPerRow;
@@ -211,6 +215,8 @@ namespace DuplicantStatusBar.UI
 
         private int lastFilterCount = -1;
         private string fullFilterText;
+        private string shortFilterText;
+        private float shortFilterWidth;
         private string compactFilterText;
         private string compactTitle;
 
@@ -220,10 +226,12 @@ namespace DuplicantStatusBar.UI
             if (lastFilterCount != count)
             {
                 lastFilterCount = count;
-                if (compactTitle == null) compactTitle = "▼" + (string)DSB.UI.HEADER;
                 fullFilterText = (string)DSB.UI.POPUP_SORTFILTER + (count > 0 ? $" ({count})" : "");
+                shortFilterText = "▼ " + (string)DSB.UI.MENU_COMPACT + (count > 0 ? $" {count}" : "");
                 compactFilterText = count > 0 ? $"▼{count}" : "▼";
                 filterFullWidth = MeasureFilterWidth(fullFilterText);
+                shortFilterWidth = filterTMP.GetPreferredValues(shortFilterText).x;
+                headerHint.text = headerText + "\n" + fullFilterText;
                 filterTMP.color = count > 0 ? ColorUtil.Hex(ColorUtil.Gold) : Color.white;
             }
         }
@@ -244,29 +252,50 @@ namespace DuplicantStatusBar.UI
         {
             if (filterBtnGO == null) return;
             bool full = !stackedHeader && width >= filterFullWidth + titleWidth + 34f;
-            bool tiny = !stackedHeader && width < 60f;
+            const int minimumTitle = 26; // Three full-width glyphs at 8 pt, plus breathing room.
+            int arrowWidth = lastFilterCount > 0 ? 22 : 14;
+            // With only one row, combine the title and menu when the two gaps,
+            // insets and collapse button leave too little space for both labels.
+            bool tiny = !stackedHeader && width < arrowWidth + minimumTitle + 26;
             int inset = full ? 6 : tiny ? 1 : 2;
+            int collapseWidth = tiny ? 12 : 16;
+            if (stackedHeader)
+                collapseWidth = Mathf.Clamp(Mathf.FloorToInt((width - minimumTitle) / 2f), 10, 16);
             float buttonWidth;
             if (stackedHeader) buttonWidth = width - 2 * inset;
             else if (full) buttonWidth = filterFullWidth;
-            else if (tiny) buttonWidth = width - 20f;
-            else buttonWidth = lastFilterCount > 0 ? 22f : 14f;
-            int padLeft = stackedHeader ? inset : Mathf.CeilToInt(inset + buttonWidth + 2f);
-            int padRight = inset;
+            else if (tiny) buttonWidth = width - 2 * inset - collapseWidth - 2f;
+            else buttonWidth = arrowWidth;
+
+            // Balance the collapse button with the same space on the left so
+            // the two labels share the center of the entire sidebar.
+            int padLeft = stackedHeader ? collapseWidth : Mathf.CeilToInt(inset + buttonWidth + 2f);
+            int padRight = stackedHeader ? 0 : inset;
+            int spacing = stackedHeader ? 0 : 4;
+            SetCollapseWidth(collapseWidth);
+            headerHLG.spacing = spacing;
             SetActiveIfChanged(filterBtnGO, true);
             SetActiveIfChanged(gripLE.gameObject, !tiny);
-            gripLE.preferredWidth = Mathf.Min(titleWidth, Mathf.Max(0f, width - padLeft - padRight - 20f));
+            float available = Mathf.Max(0f, width - padLeft - padRight - collapseWidth - spacing);
+            gripLE.preferredWidth = Mathf.Min(titleWidth, available);
+            string title = FitsHeader(titleTextWidth, available) ? headerText : shortHeaderText;
+            if (gripTMP.text != title) gripTMP.text = title;
+            var titleAlignment = stackedHeader ? TMPro.TextAlignmentOptions.Center : TMPro.TextAlignmentOptions.MidlineLeft;
+            if (gripTMP.alignment != titleAlignment) gripTMP.alignment = titleAlignment;
 
-            // TMP auto-sizes translated labels. Preserve the count if even the
-            // minimum font would truncate it on an exceptionally narrow panel.
-            string text = full || (stackedHeader && (lastFilterCount == 0 ||
-                (filterFullWidth - 8f) * 8f / 13f <= buttonWidth)) ? fullFilterText : compactFilterText;
-            // In a box too short for a second row the title doubles as the menu.
-            if (tiny && lastFilterCount == 0) text = compactTitle;
+            string text = compactFilterText;
+            if (full || (stackedHeader && FitsHeader(filterFullWidth - 8f, buttonWidth)))
+                text = fullFilterText;
+            else if (stackedHeader && FitsHeader(shortFilterWidth, buttonWidth, 8f))
+                text = shortFilterText;
+            else if (tiny && lastFilterCount == 0)
+                text = compactTitle;
             float minimumFont = tiny ? 7f : 8f;
             if (filterTMP.fontSizeMin != minimumFont) filterTMP.fontSizeMin = minimumFont;
             if (filterTMP.text != text) filterTMP.text = text;
-            var alignment = stackedHeader ? TMPro.TextAlignmentOptions.Center : TMPro.TextAlignmentOptions.MidlineLeft;
+            bool needsHint = tiny || title != headerText || text != fullFilterText;
+            if (headerHint.enabled != needsHint) headerHint.enabled = needsHint;
+            var alignment = stackedHeader || tiny ? TMPro.TextAlignmentOptions.Center : TMPro.TextAlignmentOptions.MidlineLeft;
             if (filterTMP.alignment != alignment) filterTMP.alignment = alignment;
             var rt = (RectTransform)filterBtnGO.transform;
             var anchor = stackedHeader ? Vector2.zero : new Vector2(0f, 1f);
@@ -276,12 +305,29 @@ namespace DuplicantStatusBar.UI
             SetHeaderPadding(padLeft, padRight);
         }
 
+        // Widths are measured at the 13-point maximum only on build/count changes.
+        // Prefer a short translation over squeezing the full name down to 8 pt.
+        private static bool FitsHeader(float measured, float available, float minimum = 10f) =>
+            measured * minimum <= (available - 1f) * 13f;
+
+        private void SetCollapseWidth(int width)
+        {
+            if (collapseLE.preferredWidth == width) return;
+            collapseLE.preferredWidth = width;
+            collapseLabel.fontSize = Mathf.Min(14, width);
+        }
+
         private void HideFilterButton()
         {
             if (filterBtnGO != null) SetActiveIfChanged(filterBtnGO, false);
             stackedHeader = false;
             if (gripLE != null)
             {
+                if (headerHint.enabled) headerHint.enabled = false;
+                SetCollapseWidth(16);
+                headerHLG.spacing = 4;
+                gripTMP.text = headerText;
+                gripTMP.alignment = TMPro.TextAlignmentOptions.MidlineLeft;
                 gripLE.preferredWidth = titleWidth;
                 SetActiveIfChanged(gripLE.gameObject, true);
             }

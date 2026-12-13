@@ -12,6 +12,14 @@ msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.HEADER"
 msgid "Dupes"
 msgstr "복제인"
 
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.HEADER_COMPACT"
+msgid "Dupes"
+msgstr "복제인"
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.MENU_COMPACT"
+msgid "Menu"
+msgstr "메뉴"
+
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_TASK"
 msgid "Task:"
 msgstr "작업:"

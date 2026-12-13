@@ -7,6 +7,8 @@ namespace DuplicantStatusBar.Localization
             public static class UI
             {
                 public static LocString HEADER = "Dupes";
+                public static LocString HEADER_COMPACT = "Dupes";
+                public static LocString MENU_COMPACT = "Menu";
                 public static LocString TOOLTIP_TASK = "Task:";
                 public static LocString TOOLTIP_IDLE = "Idle";
                 public static LocString TOOLTIP_STRESS = "Stress:";

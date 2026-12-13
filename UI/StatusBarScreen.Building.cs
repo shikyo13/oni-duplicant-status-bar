@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using DuplicantStatusBar.Config;
 using DSB = DuplicantStatusBar.Localization.STRINGS.DUPLICANTSTATUSBAR;
 
@@ -77,6 +78,7 @@ namespace DuplicantStatusBar.UI
 
             var dragHandler = header.AddComponent<HeaderDragHandler>();
             dragHandler.screen = this;
+            headerHint = header.AddComponent<HeaderHint>();
 
             headerHLG = header.AddComponent<HorizontalLayoutGroup>();
             var hlg = headerHLG;
@@ -130,7 +132,11 @@ namespace DuplicantStatusBar.UI
             filterRT.anchoredPosition = new Vector2(6f, 0f);
             filterRT.sizeDelta = new Vector2(80f, 0f); // placeholder, resized after text measurement below
             var filterBtn = filterGO.AddComponent<Button>();
-            filterBtn.onClick.AddListener(() => SortFilterPopup.Toggle(barPanel));
+            filterBtn.onClick.AddListener(() =>
+            {
+                DupeTooltip.HideFor(headerRT);
+                SortFilterPopup.Toggle(barPanel);
+            });
             filterGO.AddComponent<LayoutElement>().ignoreLayout = true;
 
             var filterTextGO = new GameObject("Label");
@@ -161,8 +167,10 @@ namespace DuplicantStatusBar.UI
             // Drag-handle label
             var grip = new GameObject("Grip");
             grip.transform.SetParent(header.transform, false);
-            var gripTMP = grip.AddComponent<TMPro.TextMeshProUGUI>();
-            string headerText = DSB.UI.HEADER;
+            gripTMP = grip.AddComponent<TMPro.TextMeshProUGUI>();
+            headerText = DSB.UI.HEADER;
+            shortHeaderText = DSB.UI.HEADER_COMPACT;
+            compactTitle = "▼" + shortHeaderText;
             ApplyFontForText(gripTMP, headerText);
             gripTMP.text = headerText;
             gripTMP.fontSize = 13;
@@ -175,8 +183,8 @@ namespace DuplicantStatusBar.UI
             gripTMP.overflowMode = TMPro.TextOverflowModes.Ellipsis;
             gripTMP.raycastTarget = false;
             gripLE = grip.AddComponent<LayoutElement>();
-            float titleW = gripTMP.GetPreferredValues((string)DSB.UI.HEADER).x;
-            titleWidth = Mathf.Max(40f, Mathf.Ceil(titleW + 4f));
+            titleTextWidth = gripTMP.GetPreferredValues(headerText).x;
+            titleWidth = Mathf.Max(40f, Mathf.Ceil(titleTextWidth + 4f));
             gripLE.preferredWidth = titleWidth;
             gripLE.preferredHeight = 14;
 
@@ -203,9 +211,22 @@ namespace DuplicantStatusBar.UI
             clRT.anchorMax = Vector2.one;
             clRT.sizeDelta = Vector2.zero;
 
-            var btnLE = btnGO.AddComponent<LayoutElement>();
-            btnLE.preferredWidth = 16;
-            btnLE.preferredHeight = 14;
+            collapseLE = btnGO.AddComponent<LayoutElement>();
+            collapseLE.preferredWidth = 16;
+            collapseLE.preferredHeight = 14;
+        }
+
+        private sealed class HeaderHint : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler
+        {
+            internal string text;
+
+            public void OnPointerEnter(PointerEventData e) =>
+                DupeTooltip.ShowHeader(text, (RectTransform)transform);
+
+            public void OnPointerExit(PointerEventData e) => Dismiss();
+            public void OnPointerDown(PointerEventData e) => Dismiss();
+            private void OnDisable() => Dismiss();
+            private void Dismiss() => DupeTooltip.HideFor((RectTransform)transform);
         }
 
         private void BuildContent(GameObject parent)

@@ -288,7 +288,22 @@ namespace DuplicantStatusBar.UI
             API.Internal.AlertRegistry.InvokeTooltipHooks(
                 new API.Experimental.TooltipContext(snap, sb, activeAlertCount));
 
-            string tooltip = sb.ToString();
+            DisplayText(sb.ToString(), anchor);
+        }
+
+        internal static void ShowHeader(string text, RectTransform anchor)
+        {
+            if (tooltipGO == null || anchor == null || string.IsNullOrEmpty(text)) return;
+            Hide();
+            overflowText.gameObject.SetActive(false);
+            activeAnchor = anchor;
+            tooltipGO.SetActive(true);
+            tooltipGO.transform.SetAsLastSibling();
+            DisplayText(text, anchor);
+        }
+
+        private static void DisplayText(string tooltip, RectTransform anchor)
+        {
             StatusBarScreen.ApplyFontForText(tooltipText, tooltip);
             tooltipText.text = tooltip;
             StatusBarScreen.LogTextRenderDiagnostics("Tooltip", tooltipText, tooltip);

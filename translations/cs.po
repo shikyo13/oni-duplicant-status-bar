@@ -12,6 +12,14 @@ msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.HEADER"
 msgid "Dupes"
 msgstr "Duplikanti"
 
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.HEADER_COMPACT"
+msgid "Dupes"
+msgstr "Dupl."
+
+msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.MENU_COMPACT"
+msgid "Menu"
+msgstr "Nabídka"
+
 msgctxt "STRINGS.DUPLICANTSTATUSBAR.UI.TOOLTIP_TASK"
 msgid "Task:"
 msgstr "Úkol:"
